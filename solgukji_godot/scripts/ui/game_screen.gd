@@ -3080,7 +3080,7 @@ func _page_draw() -> Control:
 			g.free()
 	hs.add_child(inner)
 	var base := UI.grid(30, 4)      # 11/6 사용자: 기본병 8종은 맨 윗줄에 (조합 재료의 출발점이라 먼저 본다) —— 11/15 페이지 맨 위 고정 자리로
-	base.max_cols = 4 if wide else 8
+	base.max_cols = ceili(DB.BASE.size() / 2.0) if wide else DB.BASE.size()      # 11/28 술사가 빠져 기본패 7종 —— 8칸 고정이면 한 칸이 비어 줄이 어긋났다
 	for k in Run.sort_cards(DB.BASE.duplicate()):
 		base.add_child(hand_tile.call(k, int(p.get(k, 0)), 104.0 if wide else HAND_TILE.y))
 	base_slot.add_child(base)
