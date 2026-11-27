@@ -2511,7 +2511,10 @@ func pick(k: String) -> bool:
 ## 온라인은 방 옵션(Room.sell_on, 기본 켜짐)을 sell_on 으로 받는다 —— 꺼진 방은 판매 · 구매를 거부. 혼자 하기는 늘 켜짐.
 ## 명령 종류는 '징집 · 조합'(Room.FORM_CMDS 가 아님) —— 아침 · 전투를 다 본 뒤 기다리는 시간에 되고, 대전 준비 단계에는 안 된다
 const SELL_RATE := 0.45
-const SHOP_RATE := 1.0
+const SHOP_RATE := 1.0             # (옛 값 —— 등급별 SHOP_RATE_T 를 쓴다)
+## 11/28 사용자: "군량 뽑기의 값과 필요 재화가 거의 일치 —— 다들 기본권만 뽑는다. 잘못됐다" (BU5A 판: 산 110장 중 102장이 기본권).
+## 기본패는 어디에나 쓰이는 재료라 같은 값이면 늘 기본권이 낫다 —— 기본권은 비싸게, 높은 등급은 등급이 오를수록 싸게(무작위 장수를 받는 위험 값)
+const SHOP_RATE_T := {1: 2.0, 3: 0.8, 4: 0.7, 5: 0.6}
 const SHOP_TIERS := [1, 3, 4, 5]      # 기본 · 고급 · 희귀 · 전설 랜덤권 (11/16 사용자: "상점에 기본 랜덤권도 존재해야함" —— 값은 같은 식: 기본패 값 1 → 군량 1)
 var grain := 0                     # 군량 —— 판매로 얻고 상점에서 쓴다
 var sell_on := true                # 이 판에서 판매 · 상점을 쓸 수 있나 (온라인 방 옵션 —— 서버가 시작 때 넣는다)
@@ -2552,7 +2555,7 @@ static func shop_price(t: int) -> int:
 	var s := 0.0
 	for k in src:
 		s += base_value(k)
-	var p := int(ceil(s / maxf(1.0, src.size()) * SHOP_RATE))
+	var p := int(ceil(s / maxf(1.0, src.size()) * float(SHOP_RATE_T.get(t, SHOP_RATE))))
 	_val_cache[key] = p
 	return p
 
