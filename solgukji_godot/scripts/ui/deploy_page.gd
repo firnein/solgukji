@@ -207,7 +207,7 @@ func build() -> Control:
 		hv.add_child(tabs)
 		hv.move_child(tabs, 0)
 		v.remove_child(hand)
-		return gs.split2(v, hand, 0.56)
+		return gs.split2(v, hand, 0.6)      # 11/28 0.56 → 0.6 —— 1280 폭에서 진형 여덟 개가 한 줄에
 	hv.add_child(tabs)          # 탭은 늘 맨 아래 —— 열리면 내용이 그 위에 온다
 	return v
 
