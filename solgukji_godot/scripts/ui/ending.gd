@@ -398,8 +398,9 @@ func _build_summary() -> void:
 	var pad := 16.0
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.flat(Color("#141a2b", 0.96), Color(GOLD if _mode == "win" else DB.PAL.bamboo_dim, 0.6), 1, UI.R, 14))
-	p.position = Vector2(pad, H + 96.0 * _u)
-	p.size = Vector2(size.x - pad * 2.0, size.y - p.position.y - pad)
+	var pw := minf(size.x - pad * 2.0, 760.0)      # 11/28 가로 PC 창 —— 화면 폭 그대로면 버튼이 하나에 700 넘게 늘어났다. 가운데 760 까지
+	p.position = Vector2((size.x - pw) / 2.0, H + 96.0 * _u)
+	p.size = Vector2(pw, size.y - p.position.y - pad)
 	p.custom_minimum_size = Vector2(p.size.x, 0)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(p)

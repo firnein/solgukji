@@ -39,6 +39,7 @@ const MAX_W := 640.0         # PC 에서 창을 넓혀도 글줄은 이 폭까�
 const WIDE_K := 1.15
 const WIDE_MAX := 1800.0
 const WIDE_SIDE := 24.0
+const WIDE_H := 720           # 11/28 가로 PC 창의 논리 높이 —— 세로 기준(860)을 그대로 쓰면 1280×720 창에서 글이 0.84 배로 작아졌다 (세로 450 창은 1.13 배)
 const SIDE_W := 600.0         # 가로 화면 시트(옆 패널) 폭
 const SIDE_GAP := 12.0        # 옆 패널과 화면 끝 사이
 const TOP_H := 68.0          # 11/7 사용자: DAY 네비게이터 축소 (66 → 58). 11/20 상수를 실제 높이에 맞춘다 —— 오른쪽 칸 세 줄(군량 19 + 민심 24 + 플레이타임 17) + 여백 8 = 68, 58 은 한 번도 지켜진 적이 없었다
@@ -212,6 +213,7 @@ func _warm_for_run() -> void:
 
 ## 화면 크기·노치 —— 안전 영역 안쪽에 그리고, 넓은 창에서는 글줄 폭을 줄인다
 func _layout() -> void:
+	_wide_scale()
 	var sa := _safe_insets()
 	_safe.add_theme_constant_override("margin_top", int(sa.position.y))
 	_safe.add_theme_constant_override("margin_bottom", int(sa.size.y))
@@ -240,6 +242,20 @@ func _layout() -> void:
 	if _battle_layer != null:
 		_battle_layer.offset_top = sa.position.y
 		_battle_layer.offset_bottom = -sa.size.y
+
+
+## 11/28 PC 가로 창이면 논리 높이를 WIDE_H 로 (글 · 칸이 창 높이에 맞게 커진다). 실제 창 크기로 정하니 바꿔도 다시 뒤집히지 않는다. 휴대폰은 그대로
+func _wide_scale() -> void:
+	if OS.has_feature("mobile") or DisplayServer.get_name() == "headless":
+		return
+	var win := get_window()
+	if win == null or win.size.y <= 0:
+		return
+	var want := Vector2i(400, 860)
+	if float(win.size.x) > float(win.size.y) * WIDE_K:      # 4:3 · 5:4 처럼 덜 넓은 창은 논리 폭이 1100 아래로 줄지 않게 높이를 860 쪽으로 (두 칸 · 옆 시트가 비좁지 않게)
+		want.y = clampi(int(1100.0 * win.size.y / win.size.x), WIDE_H, 860)
+	if win.content_scale_size != want:
+		win.content_scale_size = want
 
 
 ## 가로 화면인가 (11/27) —— 가로가 세로의 WIDE_K 배를 넘으면. 세로 화면(휴대폰)은 늘 false
@@ -1213,7 +1229,7 @@ func render(new_page := false) -> void:
 	_render_head()
 	_build_tabbar_badges()
 	var keep := _scroll.scroll_vertical
-	var fixed: bool = page == "deploy" or (page == "draw" and run.over == null) or (page == "war" and run.over == null and online == null)      # 전투 탭 —— 진영 그림이 남는 공간을 채운다 (11/4)      # 징집도 고정 —— 보유 패만 아래에서 스크롤 (11/2)
+	var fixed: bool = page == "deploy" or (page == "draw" and run.over == null) or (page == "war" and run.over == null and (online == null or is_wide()))      # 전투 탭 —— 진영 그림이 남는 공간을 채운다 (11/4). 11/28 온라인 전투 탭도 가로 화면이면 고정 (두 칸이 제 스크롤을 가진다 —— 큰 스크롤 안에 넣으면 높이 0 으로 다 사라졌다)      # 징집도 고정 —— 보유 패만 아래에서 스크롤 (11/2)
 	_scroll.visible = not fixed
 	_fixed.visible = fixed
 	for c in _body.get_children():
