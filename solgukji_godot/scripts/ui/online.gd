@@ -2137,7 +2137,7 @@ func war_page() -> Control:
 		var hn := seats.filter(func(x): return x.human).size()
 		var rn := seats.filter(func(x): return x.human and x.ready).size()
 		v.add_child(UI.sect("자리 — 사람 %d · 봇 %d · 준비 %d/%d" % [hn, seats.size() - hn, rn, hn], UI.panel(sv, 10)))
-	if gs.is_wide() and v.get_child_count() > split_at and split_at > 0:
+	if gs.is_wide() and run.over == null and v.get_child_count() > split_at and split_at > 0:
 		var lc := UI.vbox(UI.SP_L)
 		var rc := UI.vbox(UI.SP_L)
 		var kids := v.get_children()
@@ -2146,6 +2146,8 @@ func war_page() -> Control:
 			(lc if i < split_at else rc).add_child(kids[i])
 		v.free()
 		return gs.split2(gs._col_scroll(lc), gs._col_scroll(rc), 0.42)
+	if gs.is_wide() and run.over == null:      # 11/28 가로 화면은 고정 페이지 (GameScreen.render) —— 나눌 것이 없으면 한 칸 스크롤로
+		return gs._col_scroll(v)
 	return v
 
 

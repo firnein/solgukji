@@ -73,7 +73,7 @@ func _card_of(k: String) -> Dictionary:
 func _layout() -> void:
 	global_position = Vector2.ZERO      # 부모(GameScreen)가 크기를 갖지 않아 앵커가 듣지 않는다 —— 화면 전체로 직접 (UrgentBand 와 같다)
 	size = get_viewport_rect().size
-	_u = size.x / 400.0
+	_u = minf(size.x, minf(600.0, size.y * 0.7)) / 400.0      # 11/28 가로 PC 창에서 폭 배율(4 가까이)로 카드가 화면보다 커졌다 —— 묶음 폭은 600 까지
 
 
 ## 누르면 tapped —— 눌린 입력은 여기서 삼킨다 (아래 버튼이 눌리지 않게). 터치와 에뮬레이션된 마우스가 겹치니 0.15초 안의 두 번째는 무시

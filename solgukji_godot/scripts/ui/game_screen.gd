@@ -1213,7 +1213,7 @@ func render(new_page := false) -> void:
 	_render_head()
 	_build_tabbar_badges()
 	var keep := _scroll.scroll_vertical
-	var fixed: bool = page == "deploy" or (page == "draw" and run.over == null) or (page == "war" and run.over == null and online == null)      # 전투 탭 —— 진영 그림이 남는 공간을 채운다 (11/4)      # 징집도 고정 —— 보유 패만 아래에서 스크롤 (11/2)
+	var fixed: bool = page == "deploy" or (page == "draw" and run.over == null) or (page == "war" and run.over == null and (online == null or is_wide()))      # 전투 탭 —— 진영 그림이 남는 공간을 채운다 (11/4). 11/28 온라인 전투 탭도 가로 화면이면 고정 (두 칸이 제 스크롤을 가진다 —— 큰 스크롤 안에 넣으면 높이 0 으로 다 사라졌다)      # 징집도 고정 —— 보유 패만 아래에서 스크롤 (11/2)
 	_scroll.visible = not fixed
 	_fixed.visible = fixed
 	for c in _body.get_children():

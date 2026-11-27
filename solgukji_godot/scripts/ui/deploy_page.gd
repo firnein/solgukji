@@ -50,6 +50,9 @@ func build() -> Control:
 
 	# 진형 —— 가로로 넘기는 띠. 11/7 사용자: 이름만 (미니 격자를 붙이니 칩 폭이 모자라 레이아웃이 무너졌다). 효과 줄은 아래 편성판 머리에 한 줄
 	var st := UI.strip(UI.SP_S)
+	if wide:      # 11/28 가로 화면 —— 왼쪽 칸이 좁으면(창 4:3 등) 띠 끝 진형이 잘려 보였다. 넘기지 않고 줄을 바꿔 모두 보인다
+		var fw := UI.flow(UI.SP_S)
+		st = [fw, fw]
 	for key in DB.FORM:
 		var fm: Dictionary = DB.FORM[key]
 		if fm.get("foe", false):      # 토벌 적 전용 대군 진형
@@ -76,11 +79,12 @@ func build() -> Control:
 			gs.act("set_form", [key]))
 		st[1].add_child(b)
 	v.add_child(st[0])
-	var sc0: ScrollContainer = st[0]
-	sc0.get_h_scroll_bar().value_changed.connect(func(x): _form_scroll = int(x))
-	(func():
-		if is_instance_valid(sc0):
-			sc0.scroll_horizontal = _form_scroll).call_deferred()
+	if st[0] is ScrollContainer:
+		var sc0: ScrollContainer = st[0]
+		sc0.get_h_scroll_bar().value_changed.connect(func(x): _form_scroll = int(x))
+		(func():
+			if is_instance_valid(sc0):
+				sc0.scroll_horizontal = _form_scroll).call_deferred()
 
 	# 11/5 사용자: 작전(군령) 고르기 삭제. 11/9 사용자: 진형 우대(FORMBOON) 삭제 —— 진형은 모양(칸)과 칸 선호로만
 

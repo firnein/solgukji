@@ -23,6 +23,8 @@ var _fx_back: Control     # 띠 뒤 집중선 (띠 위아래로만 보이게 잘
 var _fx_in: Control       # 띠 안의 옅은 집중선 (띠 바탕 위, 얼굴 · 글 아래)
 var _top: Control         # 얼굴 · 글 (집중선 위에 그려야 해서 따로 —— 자식은 부모의 _draw 뒤에 그려진다)
 var _cy := 200.0
+var _x0 := 0.0            # 11/28 가로 화면 —— 얼굴 · 글 묶음의 왼쪽 끝 (묶음 폭은 CONTENT_MAX 까지, 가운데로). 띠 · 집중선은 화면 폭 그대로
+const CONTENT_MAX := 600.0
 var _off := Vector2.ZERO
 var _tex: Texture2D = null
 var _src := Rect2()
@@ -95,7 +97,9 @@ static func _crop(k: String, tex: Texture2D) -> Rect2:
 func _layout() -> void:
 	global_position = Vector2.ZERO          # 부모(GameScreen)가 크기를 갖지 않아 앵커가 듣지 않는다 —— 화면 전체로 직접 (ForgeFanfare 와 같다)
 	size = get_viewport_rect().size
-	_u = size.x / 400.0
+	var cw := minf(size.x, CONTENT_MAX)      # 11/28 가로 PC 창(논리 폭 1500 넘게)에서 배율이 4 가까이 커져 얼굴 · 글이 화면 반을 덮었다
+	_x0 = (size.x - cw) / 2.0
+	_u = cw / 400.0
 	_cy = size.y * 0.235
 
 
@@ -163,7 +167,7 @@ func _lines(ci: Control, c: Vector2, col: Color, a_in: float, a_out: float, reac
 
 
 func _face_c() -> Vector2:
-	return Vector2(12.0 * _u + 59.0 * _u, _cy)
+	return Vector2(_x0 + 12.0 * _u + 59.0 * _u, _cy)
 
 
 func _draw_back() -> void:
@@ -241,8 +245,8 @@ func _draw_top() -> void:
 	var ta := _ease_out((t - 0.18) / 0.22)
 	if ta <= 0.0:
 		return
-	var tx := 12.0 * u + P + 14.0 * u + (1.0 - ta) * 36.0 * u
-	var avail := w - (12.0 * u + P + 14.0 * u) - 10.0 * u      # 슬라이드 중에도 같은 너비로 맞춘다 (줄 바꿈이 깜빡이지 않게)
+	var tx := _x0 + 12.0 * u + P + 14.0 * u + (1.0 - ta) * 36.0 * u
+	var avail := (w - _x0 * 2.0) - (12.0 * u + P + 14.0 * u) - 10.0 * u      # 슬라이드 중에도 같은 너비로 맞춘다 (줄 바꿈이 깜빡이지 않게)
 	var lay := _fit(avail)
 	var stack: bool = lay.stack
 	var fs1 := int((26.0 if stack else 34.0) * u)
