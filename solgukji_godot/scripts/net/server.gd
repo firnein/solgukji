@@ -204,7 +204,12 @@ func _handle(id: int, d: Dictionary) -> void:
 				p.token = "%d%d" % [Time.get_ticks_usec(), randi()]
 			send(id, {"t": "hello", "id": id, "token": p.token})
 			print("%s 접속" % p.name)
-			# 진행 중인 방에 자리가 있으면 돌아간다
+			# 진행 중인 방에 자리가 있으면 돌아간다 —— 11/28 새로 접속(back 거짓)이면 옛 자리를 놓아 준다(봇이 이어받는다). back 이 없는 옛 클라이언트는 예전처럼 돌아간다
+			if d.get("back") is bool and not bool(d.back):
+				for code in rooms:
+					rooms[code].drop_token(p.token)
+				_send_rooms(id)
+				return
 			for code in rooms:
 				if rooms[code].reattach(id, p.token, p.rec):
 					p.room = code

@@ -197,6 +197,7 @@ func rejoin(mark: Dictionary) -> void:
 	_status = "대전으로 돌아가는 중…"
 	_rejoin_wait = 8.0
 	gs.toast("대전으로 돌아가는 중…", "news")
+	net.want_back = true
 	net.connect_to(str(mark.url))
 
 
@@ -216,6 +217,7 @@ func _process(dt: float) -> void:
 	if _retry > 0:
 		_retry -= dt
 		if _retry <= 0:
+			net.want_back = true      # 끊긴 판으로 다시 붙기
 			net.connect_to(net.url)
 			_retry = 5.0
 	if _render_wait >= 0 and (not gs.touch_held() or Time.get_ticks_msec() - _render_wait >= RENDER_HOLD_MS):
@@ -450,6 +452,7 @@ func join_invite(inv: Dictionary) -> void:
 	else:
 		_pending_join = str(inv.code)
 		_status = "접속 중… (초대 방 %s)" % str(inv.code)
+		net.want_back = false
 		net.connect_to(str(inv.url))
 	connect_sheet()
 
@@ -466,6 +469,7 @@ func _connect_pressed(consent := false) -> void:
 		net.set_consent(true)
 	_status = "접속 중…"
 	_leaving = false
+	net.want_back = false      # 새로 접속 —— 예전 방으로 끌려가지 않는다
 	net.connect_to(u)
 	connect_sheet()
 
@@ -1663,8 +1667,10 @@ func _hide_lobby() -> void:
 func leave() -> void:
 	_live_clear()
 	_leaving = true
+	net.want_back = false
 	net.send({"t": "leave"})
-	net.close()
+	var nn := net
+	get_tree().create_timer(0.4).timeout.connect(func(): if is_instance_valid(nn): nn.close())      # 11/28 leave 가 실제로 나간 뒤 닫는다 (바로 닫으면 서버가 못 받아 끊김으로 보고 자리를 남겼다)
 	in_game = false
 	room = {}
 	watch = []

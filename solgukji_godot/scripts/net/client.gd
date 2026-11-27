@@ -55,6 +55,11 @@ func save_cfg() -> void:
 	cf.save(CFG)
 
 
+## 11/28 사용자: "온라인 대전에서 나가도 자꾸 기존 방으로 이어짐" —— 다시 붙기(「대전으로 돌아가기」 · 끊김 뒤 자동 재접속)만 참.
+## 새로 접속(방 목록 · 초대 글)하면 거짓 —— 서버는 그 토큰의 옛 자리를 봇에게 넘기고 방 목록을 준다
+var want_back := false
+
+
 func connect_to(u: String) -> Error:
 	url = u.strip_edges()
 	if not url.contains("://"):
@@ -89,7 +94,7 @@ func _process(_dt: float) -> void:
 	if st != _state:
 		_state = st
 		if st == WebSocketPeer.STATE_OPEN:
-			send({"t": "hello", "name": player, "token": token, "rec": consented()})      # rec = 플레이 기록 동의 (없으면 서버는 기록하지 않는다)
+			send({"t": "hello", "name": player, "token": token, "rec": consented(), "back": want_back})      # 11/28 back = 진행 중이던 방으로 돌아가려는 접속인가 (거짓이면 서버가 옛 자리를 놓아 준다)      # rec = 플레이 기록 동의 (없으면 서버는 기록하지 않는다)
 			opened.emit()
 		elif st == WebSocketPeer.STATE_CLOSED:
 			closed.emit()

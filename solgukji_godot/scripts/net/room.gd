@@ -253,6 +253,28 @@ func on_leave(peer: int) -> void:
 		_check_alone()
 
 
+## 11/28 새로 접속한 사람의 옛 자리 —— 그 토큰의 자리를 스스로 나간 것처럼 놓는다(진행 중이면 봇이 이어받고 돌아오지 못한다). 시작 전 대기실 자리는 뺀다
+func drop_token(token: String) -> void:
+	if token == "":
+		return
+	for i in seats.size():
+		var s: Dictionary = seats[i]
+		if not s.human or s.token != token:
+			continue
+		if s.peer >= 0:
+			return      # 지금 붙어 있는 다른 연결이 쓰는 자리 —— 건드리지 않는다
+		if not started:
+			seats.remove_at(i)
+			push_lobby()
+			return
+		s.token = ""
+		var it := {"who": s.name, "text": "방을 떠났다 — 자리는 봇이 이어받는다"}
+		_news_add(it)
+		_announce("%s이(가) 방을 떠났다 — 자리는 봇이 이어받는다" % s.name, it)
+		_check_alone()
+		return
+
+
 ## 같은 토큰으로 돌아온 사람 —— 지금 단계의 상태를 주고, 보던 전투가 남았으면 다시 보낸다
 func reattach(peer: int, token: String, rec := true) -> bool:
 	for s in seats:
