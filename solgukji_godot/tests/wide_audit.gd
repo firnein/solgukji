@@ -1,6 +1,7 @@
 extends Node
 ## 11/28 가로 화면 전수 점검 —— 모든 화면 · 시트를 차례로 한 장씩 찍고, 화면마다 배치 이상을 글로 찍는다 (창이 있어야 한다):
 ##   godot --path . --resolution 1280x720 res://tests/wide_audit.tscn -- --out=폴더 [--seed=3] [--play=9] [--only=war,deploy] [--noshot=1]
+## [--resize=1280x720] 켠 뒤 창 크기를 바꾼 다음 돈다.
 ## 이상 = 화면 밖으로 나감 · 스크롤 칸 가로 넘침(잘림) · 비정상으로 긴 버튼(가로 화면 700 넘게) · 너무 좁은 줄바꿈 글.
 ## --only 는 이름 앞머리로 거른다 (거른 화면도 상태는 똑같이 만든다 —— 찍기 · 점검만 건너뛴다). 끝에 「이상 N」.
 
@@ -27,6 +28,10 @@ func _ready() -> void:
 	gs = load("res://scenes/game.tscn").instantiate()
 	add_child(gs)
 	await _wait(1.6)
+	if args.has("resize"):      # --resize=1280x720 —— 세로 창으로 켠 뒤 실행 중에 창 크기를 바꾼다 (창을 늘리는 사용자)
+		var wh := str(args.resize).split("x")
+		get_window().size = Vector2i(int(wh[0]), int(wh[1]))
+		await _wait(1.0)
 	print("창 %s · 논리 %s · 가로 %s" % [str(get_window().size), str(gs.size), str(gs.is_wide())])
 	await _snap("01_title")
 	gs._settings_sheet()
