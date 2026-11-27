@@ -1,7 +1,7 @@
 extends Node
 ## 11/25 삽화 피해 숫자 —— 고유기 타격은 모으기 문턱(12%) · 1.5초 막기 없이 늘 뜨고, 그리지 않는 기여 알림(deck)은 숫자를 막지 않는다.
 ## 실행: godot --headless --path . res://tests/dmg_numbers.tscn
-const Decks := preload("res://tests/battle_lab_decks.gd")
+const Decks := preload("res://scripts/lab/battle_lab_decks.gd")
 
 func _ready() -> void:
 	get_tree().create_timer(90.0).timeout.connect(func(): get_tree().quit(1))

@@ -30,7 +30,7 @@ func _ready() -> void:
 	var a: Array = DB.auto_place(helper._cards(["주유", "육손", "제갈량", "방통", "감녕", "황개", "정보", "조운", "관우"]), "eorin")
 	var b: Array = DB.auto_place(helper._cards(["조조", "하후연", "사마의", "마초", "허저", "곽가", "손권", "여포", "화타"]), "hagik")
 	if args.has("legend"):
-		var decks = preload("res://tests/battle_lab_decks.gd")
+		var decks = preload("res://scripts/lab/battle_lab_decks.gd")
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5100
 		var counts := [0, 0, 0, 0, 9, 0, 0, 0, 0]
