@@ -71,7 +71,7 @@ static func make(bt) -> Object:
 	var s = load("res://scripts/sig_rt.gd").new()
 	s.b = bt
 	for u in bt.units:
-		for k in (KEYS + NOTE_KEYS) if u.c.tag in SAGE_TAGS else KEYS:      # 엔진 기본 키는 책사만 (말풍선용)
+		for k in (KEYS + NOTE_KEYS) if is_sage(u) else KEYS:      # 엔진 기본 키는 책사 · 옛 술사 장수만 (말풍선용)
 			if float(u.m.get(k, 0.0)) != 0.0:
 				if k in SPECIAL_KEYS and (not special_on or (not special_only.is_empty() and not k in special_only)):
 					continue
@@ -923,7 +923,14 @@ func _burn_out(u) -> void:
 ## 책략 병종은 화공 · 수공 · 혼란 · 결계 · 치료 · 사기 장치가 이미 많다 —— 겹치는 사람은 표적 · 범위 · 타이밍으로 갈래를 나눈다.
 ## 점검: tests/sig_probe_sage.tscn (발동 횟수만 센다)
 const NOTE_KEYS := ["rate", "sk_amp", "fire_amp", "icleave", "starve"]      # 엔진(Battle)이 이미 처리하는 키 —— 말풍선만 sig_rt 가 붙인다 (등급 배율 flags 에는 넣지 않는다)
-const SAGE_TAGS := ["책사"]      # 11/27 술사를 없앴다 —— 엔진 기본 키 말풍선은 책사만
+const SAGE_TAGS := ["책사"]      # 11/27 술사를 없앴다 —— 엔진 기본 키 말풍선은 책사 (+ 아래 옛 술사 장수)
+## 11/28 옛 술사 장수 —— 유생 · 모사로 옮긴 뒤 병종 조건에서 빠져 개성 말풍선(독 · 단량 · 점술 · 예언 · 전수 …)이 모두 꺼져 있었다. 담당은 그대로 이 파일
+const SAGE_PEOPLE := ["장각", "좌자", "우길", "관로", "장로", "화타", "남화노선", "길평", "우번", "이의", "오범", "장보", "주건평", "초주"]
+
+
+## 이 장수의 개성 말풍선 담당이 여기(책사 · 옛 술사 장수)인가
+static func is_sage(u) -> bool:
+	return u.c.tag in SAGE_TAGS or DB.person_of_name(str(u.c.name)) in SAGE_PEOPLE
 const SAGE_SAY := 10.0       # 말풍선 간격 (초) —— 사람 · 키마다 (숫자만 바뀌는 개성을 보이게)
 const EARLY_T := 20.0         # 이의 예언이 막아 주는 개전 직후 시간 (초)
 const BAGUA_R := 320.0        # 제갈량 팔진 반지름
@@ -958,7 +965,7 @@ func _gname(u) -> String:
 
 ## 말풍선 —— u 의 key 개성이 작동할 때 SAGE_SAY 초에 한 번 ("이름 —— 글")
 func _note_s(u, key: String, text: String, up := true) -> void:
-	if not (u.c.tag in SAGE_TAGS):      # 같은 키를 쓰는 다른 병종 장수(창병 · 모사 · 유생 …)의 말풍선은 그 담당자가 붙인다
+	if not is_sage(u):      # 같은 키를 쓰는 다른 병종 장수(창병 · 모사 · 유생 …)의 말풍선은 그 담당자가 붙인다
 		return
 	var t := "n_" + key
 	if b._tm < float(u.sg.get(t, 0.0)):
