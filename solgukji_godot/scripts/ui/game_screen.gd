@@ -1073,7 +1073,9 @@ func _build_title() -> void:
 	var sb := UI.btn_ghost("설정", _settings_sheet, UI.BH_S)
 	# 11/7 버전 · 업데이트 내역 (data/changelog.json)
 	var vb := UI.btn_ghost("v%s · 업데이트 내역" % CHANGELOG.version(), _update_sheet, UI.BH_S)
-	for x in [sb, vb]:
+	# 11/28 사용자: 다른 PC 에서도 전투 실험실 —— 배포판 들어가는 길 (scenes/battle_lab.tscn, 나가면 이 화면으로)
+	var lb := UI.btn_ghost("전투 실험실", func(): get_tree().change_scene_to_file.call_deferred("res://scenes/battle_lab.tscn"), UI.BH_S)
+	for x in [sb, lb, vb]:
 		x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		x.add_theme_font_size_override("font_size", UI.FS_BODY)
 		x.add_theme_color_override("font_color", DB.PAL.bamboo)

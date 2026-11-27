@@ -1,6 +1,10 @@
 extends Control
 ## 전투 실험실 (11/5 사용자: 전투 테스트용 툴) —— PC 에서 양쪽 덱을 골라 관전하거나 여러 판을 돌려 본다.
-## 실행: tools/전투실험실.bat  (또는 godot --path solgukji_godot res://tests/battle_lab.tscn)
+## 실행: tools/전투실험실.bat  (또는 godot --path solgukji_godot res://scenes/battle_lab.tscn)
+## 11/28 사용자: 다른 PC 에서도 —— 배포판(EXE · APK) 제목 화면 아래 줄 「전투 실험실」로 들어오고 「← 제목으로」로 나간다.
+##   tests/ 는 내보내기에서 빠지므로 scripts/lab · scenes/battle_lab.tscn · data/battle_lab_online.json 으로 옮겼다.
+##   나갈 때 창 크기 · 늘이기 · 화면 방향과 엔진 수치(KNOBS · 켜고 끄기)를 들어올 때 값으로 되돌린다 —— 게임에 새지 않게.
+##   공유 글(scripts/lab/lab_share.gd): 「공유 글 복사」 · 「불러오기」 —— 양쪽 덱 · 진형 · 작전 · 사기 · 장비 · 시드 · 엔진 수치
 ##   왼쪽 두 열 = 아군(A) · 적군(B) 덱 —— 카드 목록을 두 번 누르면 덱에 넣고, 덱에서 두 번 누르면 뺀다 (9장까지)
 ##   진형 · 작전 · 사기 · 장비(봇처럼 끼우기) 를 고른다. '무작위' 는 그 등급 9장
 ##   기본은 온라인 기록의 비슷한 PV 편성. 혼합 예시와 등급별 인원 입력, 선택 칸 교체로 변형한다.
@@ -8,7 +12,9 @@ extends Control
 ##   오른쪽 = 실제 게임 전투 화면 (BattleView) —— 직접 지휘 버튼으로 고유기 · 군령도 써 볼 수 있다
 
 const FORMS := ["eorin", "hagik", "bongsi", "anwol", "bangwon", "anhaeng", "chuhaeng", "jangsa"]
-const Decks := preload("res://tests/battle_lab_decks.gd")
+const Decks := preload("res://scripts/lab/battle_lab_decks.gd")
+const Share := preload("res://scripts/lab/lab_share.gd")
+const TOGGLES := [["병종 역할", "tag_roles"], ["고유기", "ults_enabled"], ["인연 합동", "inyeon_enabled"], ["특기", "passives_enabled"], ["위세", "aura_enabled"]]
 const KNOBS := [      # [이름, 객체, 속성, 최소, 최대, 칸]
 	["책략 배율 int_mul", "RtBattle", "int_mul", 0.1, 3.0, 0.05],
 	["근접 배율 near_mul", "RtBattle", "near_mul", 0.5, 3.0, 0.05],
@@ -36,13 +42,30 @@ var _online_pick: OptionButton
 var _preset_pick: OptionButton
 var _online_status: Label
 var _pair_status: Label
+var _knob_box := {}      # 수치 이름 -> SpinBox / CheckBox (공유 글을 불러오면 칸도 맞춘다)
+var _win0 := {}          # 들어올 때 창 상태 —— 나갈 때 되돌린다
+var _paste: LineEdit
+var _expect := {}        # 불러온 공유 글의 결과 —— 같은 설정으로 관전하면 맞춰 본다
+var _expect_sig := ""
+var _watch_sig := ""
+var _last := {}          # 마지막 관전 결과 {sig, r}
 
 
 func _ready() -> void:
 	var win := get_window()
-	win.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
-	win.size = Vector2i(1700, 1000)
-	win.move_to_center()
+	_win0 = {"mode": win.content_scale_mode, "size": win.size, "pos": win.position, "cs": win.content_scale_size,
+		"aspect": win.content_scale_aspect, "wmode": win.mode, "orient": DisplayServer.screen_get_orientation()}
+	if OS.has_feature("mobile"):      # 휴대폰 —— 가로로 돌리고 넓은 논리 화면을 줄여 담는다
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+		win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		win.content_scale_size = Vector2i(1700, 1000)
+	else:
+		win.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+		if win.mode == Window.MODE_WINDOWED:
+			var scr := DisplayServer.screen_get_usable_rect(win.current_screen).size
+			win.size = Vector2i(mini(1700, scr.x - 20), mini(1000, scr.y - 60)) if scr.x > 800 else Vector2i(1700, 1000)
+			win.move_to_center()
 	theme = UI.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
@@ -66,7 +89,7 @@ func _ready() -> void:
 	view = BattleView.new()
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vp.add_child(view)
-	view.ended.connect(func(res, _inp): _report([res], "관전 결과"))
+	view.ended.connect(func(res, _inp): _report([res], "관전 결과"); _watched(res))
 	await get_tree().process_frame
 	Settings.load_cfg()      # 11/6 사용자: 실험실에서 전투 설정(화풍 · 품질)을 바꿀 수 없다 —— 게임 설정을 읽고 가운데 열에서 바꾼다
 	# 11/11 사용자: 실험실도 기본 타입2 —— 저장된 설정이 무엇이든 시작은 타입2 (저장하지 않는다. 가운데 열에서 바꾸면 그때 저장)
@@ -85,6 +108,32 @@ func _ready() -> void:
 		_preset_pick.select(1)
 		_apply_preset()
 	_dev_args()
+
+
+## 제목 화면으로 —— 창 · 엔진 수치는 _exit_tree 가 되돌린다
+func _to_title() -> void:
+	get_tree().change_scene_to_file.call_deferred(ProjectSettings.get_setting("application/run/main_scene", "res://scenes/game.tscn"))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:      # Android 뒤로
+		_to_title()
+
+
+func _exit_tree() -> void:
+	for k in _knob_def:
+		_kset(k, _knob_def[k])
+	if _win0.is_empty():
+		return
+	var win := get_window()
+	win.content_scale_mode = _win0.mode
+	win.content_scale_size = _win0.cs
+	win.content_scale_aspect = _win0.aspect
+	if OS.has_feature("mobile"):
+		DisplayServer.screen_set_orientation(_win0.orient)
+	elif win.mode == Window.MODE_WINDOWED and _win0.wmode == Window.MODE_WINDOWED:
+		win.size = _win0.size
+		win.position = _win0.pos
 
 
 ## 점검용 —— --gauto=watch|sim --preset=0(온라인)|1~5(혼합) --gshot=경로 --after=초 --gpos=x,y
@@ -437,6 +486,7 @@ func _preset_controls() -> Control:
 	folder.text = "기록 폴더"
 	folder.add_theme_font_size_override("font_size", 12)
 	folder.pressed.connect(_choose_online_folder)
+	folder.visible = not OS.has_feature("mobile")      # 휴대폰은 파일 고르기 창이 없다 —— 동봉 표본만
 	row.add_child(folder)
 	box.add_child(row)
 	_online_pick = OptionButton.new()
@@ -540,11 +590,18 @@ func _mid_col() -> Control:
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(420, 0)
 	v.add_theme_constant_override("separation", 6)
+	var hr := HBoxContainer.new()
+	var back := Button.new()
+	back.text = "← 제목으로"
+	back.pressed.connect(_to_title)
+	hr.add_child(back)
 	var h := Label.new()
-	h.text = "전투 실험실"
+	h.text = "  전투 실험실"
 	h.add_theme_color_override("font_color", Color("#d8b56a"))
 	h.add_theme_font_size_override("font_size", 20)
-	v.add_child(h)
+	hr.add_child(h)
+	v.add_child(hr)
+	v.add_child(_share_controls())
 	v.add_child(_preset_controls())
 	var r := HBoxContainer.new()
 	var sl := Label.new()
@@ -637,14 +694,17 @@ func _mid_col() -> Control:
 		sb.max_value = kn[4]
 		sb.step = kn[5]
 		sb.value = cur
-		sb.value_changed.connect(func(x): _kset(kn[2], x))
+		sb.value_changed.connect(func(x): _kset(kn[2], float(String.num(x, 6))))      # 칸 걸음이 남기는 끝자리(1.5000000000000002)를 떼어 공유 글과 같은 값
+		_knob_box[kn[2]] = sb
 		grid.add_child(sb)
 	kp.add_child(grid)
 	var tg := HBoxContainer.new()
-	for t in [["병종 역할", "tag_roles"], ["고유기", "ults_enabled"], ["인연 합동", "inyeon_enabled"], ["특기", "passives_enabled"], ["위세", "aura_enabled"]]:
+	for t in TOGGLES:
 		var c := CheckBox.new()
 		c.text = t[0]
 		c.button_pressed = bool(_kget(t[1]))
+		_knob_def[t[1]] = bool(_kget(t[1]))
+		_knob_box[t[1]] = c
 		c.add_theme_font_size_override("font_size", 12)
 		c.toggled.connect(func(on): _kset(t[1], on))
 		tg.add_child(c)
@@ -715,25 +775,102 @@ func _num(n) -> String:
 	return s + o
 
 
-func _side_dict(cp: String, r: RandomNumberGenerator) -> Dictionary:
-	var s: Dictionary = side[cp]
-	var cards := DB.auto_place(s.deck, s.form)
-	return {"cards": cards, "form": s.form, "morale": s.morale, "tac": s.tac,
-		"equip": Run.bot_equip(cards, _p_idx(s.deck), r) if s.equip else []}
-
-
-## 장비 등급 —— 덱의 가장 높은 등급에 맞는 시점(페이즈 번호)의 보급표로 끼운다
-func _p_idx(deck: Array) -> int:
-	var t := 1
-	for k in deck: t = maxi(t, int(DB.C[k].tier))
-	return {8: 18, 7: 17, 6: 14, 5: 10, 4: 6, 3: 3}.get(t, 1)
+## 지금 설정 (공유 글 · 전투 만들기가 같이 쓴다) —— 장비 · 자리는 시드와 덱에서 다시 만든다
+func _state(sd: int) -> Dictionary:
+	var st := {"seed": sd, "knobs": {}}
+	for k in _knob_def:
+		st.knobs[k] = _kget(k)
+	for cp in ["A", "B"]:
+		var s: Dictionary = side[cp]
+		st[cp] = {"deck": s.deck.duplicate(), "form": s.form, "tac": s.tac, "morale": int(s.morale), "equip": bool(s.equip)}
+	return st
 
 
 func _bt(sd: int) -> Dictionary:
-	var r := RandomNumberGenerator.new()
-	r.seed = sd
-	return {"kind": "pvp", "a": _side_dict("A", r), "b": _side_dict("B", r), "seed": sd,
-		"title": "실험 · 시드 %d" % sd, "foe": "적군", "inputs": []}
+	return Share.battle(_state(sd), sd)
+
+
+# ───────── 공유 글 ─────────
+
+func _share_controls() -> Control:
+	var box := VBoxContainer.new()
+	var row := HBoxContainer.new()
+	var cp := Button.new()
+	cp.text = "공유 글 복사"
+	cp.tooltip_text = "양쪽 덱 · 진형 · 작전 · 사기 · 장비 · 시드 · 엔진 수치를 한 줄 글로 복사한다. 받은 사람이 「불러오기」하면 같은 전투"
+	cp.pressed.connect(_share_copy)
+	row.add_child(cp)
+	var ld := Button.new()
+	ld.text = "불러오기"
+	ld.tooltip_text = "아래 칸에 붙인 글을, 칸이 비었으면 클립보드의 글을 읽는다"
+	ld.pressed.connect(func(): _share_load(_paste.text if _paste.text.strip_edges() != "" else DisplayServer.clipboard_get()))
+	row.add_child(ld)
+	box.add_child(row)
+	_paste = LineEdit.new()
+	_paste.placeholder_text = "받은 공유 글 붙여넣기 (비우면 클립보드)"
+	_paste.clear_button_enabled = true
+	box.add_child(_paste)
+	return box
+
+
+func _share_text() -> String:
+	var st := _state(int(seed_box.value))
+	if not _last.is_empty() and _last.sig == _sig(st):
+		st["result"] = _last.r
+	return Share.encode(st)
+
+
+func _share_copy() -> void:
+	if not _ok(): return
+	var t := _share_text()
+	DisplayServer.clipboard_set(t)
+	var with_r: bool = not _last.is_empty() and _last.sig == _sig(_state(int(seed_box.value)))
+	_say("공유 글을 복사했다 (%d자 · 시드 %d%s) —— 메신저에 붙여 보내면 된다" % [t.length(), int(seed_box.value), " · 관전 결과 포함" if with_r else ""])
+
+
+## 공유 글 → 실험실 설정. 돌려주는 값: 성공 여부
+func _share_load(text: String) -> bool:
+	var d := Share.decode(text)
+	if not d.ok:
+		_say("[color=#ff8878]불러오기 실패 —— %s[/color]" % d.err)
+		return false
+	var st: Dictionary = d.state
+	for cp in ["A", "B"]:
+		for key in ["deck", "form", "tac", "morale", "equip"]:
+			side[cp][key] = st[cp][key]
+		_sync_side_controls(cp)
+		_fill_deck(cp)
+	for k in st.knobs:
+		if _knob_def.has(k):
+			var x = st.knobs[k]
+			x = bool(x) if _knob_def[k] is bool else float(x)
+			_kset(k, x)
+			if _knob_box[k] is CheckBox: _knob_box[k].set_pressed_no_signal(x)
+			else: _knob_box[k].set_value_no_signal(x)
+	seed_rand.button_pressed = false      # 받은 시드 그대로 —— 관전하면 같은 전투
+	seed_box.value = st.seed
+	_expect = st.get("result", {})
+	_expect_sig = _sig(_state(int(st.seed)))
+	var msg := "공유 글을 불러왔다 —— 시드 %d · 「관전 ▶」으로 같은 전투" % st.seed
+	if not _expect.is_empty():
+		msg += "\n보낸 사람 결과: " + Share.result_text(_expect)
+	for w in d.warn:
+		msg += "\n[color=#e9bb7a]주의: %s[/color]" % w
+	if not d.missing.is_empty():
+		msg += "\n[color=#e9bb7a]이 버전에 없는 장수 %d명은 건너뛰었다: %s[/color]" % [d.missing.size(), ", ".join(d.missing)]
+	_say(msg)
+	return true
+
+
+func _sig(st: Dictionary) -> String:
+	return JSON.stringify(st)
+
+
+func _watched(res: Dictionary) -> void:
+	var r := Share.result_of(res)
+	_last = {"sig": _watch_sig, "r": r}
+	if not _expect.is_empty() and _watch_sig == _expect_sig:
+		_say(("[color=#a4d9c4]보낸 사람과 같은 결과[/color]" if Share.same_result(r, _expect) else "[color=#e9bb7a]보낸 사람과 결과가 다르다 (버전 · 데이터 차이)[/color] —— 보낸 쪽 " + Share.result_text(_expect)))
 
 
 func _ok() -> bool:
@@ -748,6 +885,7 @@ func _watch() -> void:
 	if seed_rand.button_pressed:
 		seed_box.value = randi() % 1000000
 	var bt := _bt(int(seed_box.value))
+	_watch_sig = _sig(_state(int(seed_box.value)))
 	out.text = "관전 중 —— 시드 %d" % int(seed_box.value)
 	view.play(bt, false)
 

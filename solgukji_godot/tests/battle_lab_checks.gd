@@ -1,6 +1,6 @@
 extends Node
-const Decks := preload("res://tests/battle_lab_decks.gd")
-const Lab := preload("res://tests/battle_lab.gd")
+const Decks := preload("res://scripts/lab/battle_lab_decks.gd")
+const Lab := preload("res://scripts/lab/battle_lab.gd")
 
 func _ready() -> void:
 	get_tree().create_timer(45.0).timeout.connect(func(): get_tree().quit(1))

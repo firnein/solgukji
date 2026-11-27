@@ -1,0 +1,114 @@
+extends RefCounted
+## 전투 실험실 공유 글 (11/28 사용자: 실험실을 다른 PC 에서도 · 만든 대결을 주고받게)
+## 형식: "솔국지실험:" + base64url(gzip(JSON)) —— 메신저에 붙여도 한 줄
+## JSON = {v: 형식 번호, ver: 게임 버전, seed, a/b: {d: [카드 id], f: 진형, t: 작전, m: 사기, e: 장비 0/1}, k: {엔진 수치}, r: 결과(있으면)}
+## 장비 · 자리는 시드와 덱에서 다시 만든다 (Run.bot_equip · DB.auto_place) —— 같은 버전 · 같은 글이면 같은 전투
+
+const PREFIX := "솔국지실험:"
+const FORMAT := 1
+const B64 := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+const FORMS := ["eorin", "hagik", "bongsi", "anwol", "bangwon", "anhaeng", "chuhaeng", "jangsa"]
+
+
+## st = {seed, A: {deck, form, tac, morale, equip}, B: …, knobs: {}, result: {} (없어도 된다)}
+static func encode(st: Dictionary) -> String:
+	var j := {"v": FORMAT, "ver": Changelog.version(), "seed": int(st.seed), "k": st.get("knobs", {})}
+	for cp in ["A", "B"]:
+		var s: Dictionary = st[cp]
+		j[cp.to_lower()] = {"d": s.deck.duplicate(), "f": s.form, "t": s.tac, "m": int(s.morale), "e": 1 if s.equip else 0}
+	var r: Dictionary = st.get("result", {})
+	if not r.is_empty():
+		j["r"] = r
+	var raw := JSON.stringify(j).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
+	return PREFIX + Marshalls.raw_to_base64(raw).replace("+", "-").replace("/", "_").replace("=", "")
+
+
+## 돌려주는 값: {ok, err, state, warn: [글], missing: [카드 id]}
+static func decode(text: String) -> Dictionary:
+	var out := {"ok": false, "err": "", "state": {}, "warn": [], "missing": []}
+	var t := text.strip_edges()
+	var at := t.find(PREFIX)
+	if at < 0:
+		out.err = "실험실 공유 글이 아니다 (「%s」로 시작해야 한다)" % PREFIX
+		return out
+	var body := ""
+	for ch in t.substr(at + PREFIX.length()):      # 메신저가 넣은 줄바꿈 · 공백은 건너뛰고, 글자 밖은 거기서 끝
+		if ch in " \t\r\n":
+			continue
+		if ch == "=":
+			continue
+		if B64.find(ch) < 0:
+			break
+		body += ch
+	body = body.replace("-", "+").replace("_", "/")
+	while body.length() % 4 != 0:
+		body += "="
+	var raw := Marshalls.base64_to_raw(body) if body.length() >= 8 else PackedByteArray()
+	var plain := raw.decompress_dynamic(1 << 20, FileAccess.COMPRESSION_GZIP) if raw.size() > 0 else PackedByteArray()
+	var j = JSON.parse_string(plain.get_string_from_utf8()) if plain.size() > 0 else null
+	if not (j is Dictionary) or not (j.get("a") is Dictionary) or not (j.get("b") is Dictionary):
+		out.err = "공유 글이 망가졌다 (잘렸거나 글자가 바뀌었다)"
+		return out
+	if int(j.get("v", 0)) > FORMAT:
+		out.warn.append("더 새 게임에서 만든 글 —— 일부 설정을 못 읽을 수 있다")
+	var ver := str(j.get("ver", "?"))
+	if ver != Changelog.version():
+		out.warn.append("만든 버전 v%s · 지금 v%s —— 결과가 다를 수 있다" % [ver, Changelog.version()])
+	var st := {"seed": clampi(int(j.get("seed", 1)), 0, 999999), "knobs": j.get("k", {}) if j.get("k") is Dictionary else {}}
+	for cp in ["A", "B"]:
+		var s: Dictionary = j[cp.to_lower()]
+		var deck := []
+		for k in (s.get("d", []) if s.get("d") is Array else []):
+			if DB.C.has(str(k)) and DB.C[str(k)].kind != "retired":
+				if deck.size() < 9:
+					deck.append(str(k))
+			else:
+				out.missing.append(str(k))
+		var form := str(s.get("f", "eorin"))
+		var tac := str(s.get("t", ""))
+		st[cp] = {"deck": deck, "form": form if form in FORMS else "eorin", "tac": tac if Run.TACS.has(tac) else "균형",
+			"morale": clampi(int(s.get("m", 100)), 10, 150), "equip": int(s.get("e", 1)) != 0}
+	if j.get("r") is Dictionary:
+		st["result"] = j.r
+	out.state = st
+	out.ok = true
+	return out
+
+
+## 실험실과 같은 길로 전투 사전을 만든다 —— 실험실 _bt 가 이것을 부른다 (공유 받은 쪽도 같은 전투)
+static func battle(st: Dictionary, sd: int) -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = sd
+	return {"kind": "pvp", "a": side_dict(st.A, r), "b": side_dict(st.B, r), "seed": sd,
+		"title": "실험 · 시드 %d" % sd, "foe": "적군", "inputs": []}
+
+
+static func side_dict(s: Dictionary, r: RandomNumberGenerator) -> Dictionary:
+	var cards := DB.auto_place(s.deck, s.form)
+	return {"cards": cards, "form": s.form, "morale": s.morale, "tac": s.tac,
+		"equip": Run.bot_equip(cards, p_idx(s.deck), r) if s.equip else []}
+
+
+## 장비 등급 —— 덱의 가장 높은 등급에 맞는 시점(페이즈 번호)의 보급표로 끼운다
+static func p_idx(deck: Array) -> int:
+	var t := 1
+	for k in deck: t = maxi(t, int(DB.C[k].tier))
+	return {8: 18, 7: 17, 6: 14, 5: 10, 4: 6, 3: 3}.get(t, 1)
+
+
+## 결과 요약 (공유 글에 싣고, 받은 쪽에서 맞춰 본다)
+static func result_of(res: Dictionary) -> Dictionary:
+	var left := {"A": 0, "B": 0}
+	for u in res.get("roster", []):
+		left[u.camp] += maxi(0, int(u.left))
+	return {"w": 1 if res.get("win", false) else (0 if res.get("draw", false) else -1), "t": snappedf(float(res.get("turns", 0)), 0.01), "la": left.A, "lb": left.B}
+
+
+static func same_result(x: Dictionary, y: Dictionary) -> bool:
+	return int(x.get("w", 9)) == int(y.get("w", 8)) and int(x.get("la", -1)) == int(y.get("la", -2)) and int(x.get("lb", -1)) == int(y.get("lb", -2)) \
+		and absf(float(x.get("t", 0)) - float(y.get("t", 1))) < 0.02
+
+
+static func result_text(r: Dictionary) -> String:
+	var w := int(r.get("w", 0))
+	return "%s · %s턴 · 남은 병력 %d : %d" % ["아군 승" if w > 0 else ("무승부" if w == 0 else "적군 승"), str(r.get("t", "?")), int(r.get("la", 0)), int(r.get("lb", 0))]

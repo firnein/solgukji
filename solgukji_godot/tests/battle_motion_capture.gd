@@ -31,7 +31,7 @@ func _ready() -> void:
 		a = DB.auto_place(cards, "eorin")
 		b = DB.auto_place(cards, "hagik")
 	if args.has("legend"):
-		var decks = preload("res://tests/battle_lab_decks.gd")
+		var decks = preload("res://scripts/lab/battle_lab_decks.gd")
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5100
 		var counts := [0, 0, 0, 0, 9, 0, 0, 0, 0]

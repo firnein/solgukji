@@ -1,6 +1,6 @@
 extends RefCounted
 ## 실험실 편성 도구. 온라인 기록은 실제 카드만 복원하며 누락 카드를 임의 대체하지 않는다.
-const ARCHIVE := "res://tests/data/battle_lab_online.json"
+const ARCHIVE := "res://data/battle_lab_online.json"
 const ONLINE_DIR := "user://playlog_online"
 const GRADES := [8, 7, 6, 99, 5, 4, 3, 2, 1]
 const PRESETS := [
