@@ -1,5 +1,6 @@
 extends Node
 const Share := preload("res://scripts/lab/lab_share.gd")
+const Kit := preload("res://scripts/kit.gd")
 ## 11/28 병종 상성 제거 점검 (docs/상성_제거_1128.md) —— 측정 전용
 ##   godot --headless --path . res://tests/cls_audit.tscn -- --mode=dump|duel|real|pair [--old]
 ##   --mode=dump  : 등급 5 이상 카드 (id · 이름 · 등급 · 병종 · 원본 공 · 방 · 책 · 책방)
@@ -9,6 +10,10 @@ const Share := preload("res://scripts/lab/lab_share.gd")
 ##   --mode=pair  : --tiers=5,7 --n=6 —— 같은 등급 1:1 병종 쌍마다 무작위 카드 n 쌍 × 자리 2 · 피해 비 5배 넘는 판 수
 ##   --old        : 작업 전 규칙 흉내 (병종 상성표 켬 · 맞붙음 옛 값 · 합성 배율 상한 끔 · 상성 특기 끔)
 ##   --probe      : 타격마다 「상대 병종 · 자리 배율」 합성값 분포 (Battle.mu_probe)
+##   --mode=fold  : --n=12 --groups=3,4,5,6,7,8,kiin —— 같은 등급 무작위 9장 덱끼리, 병종 배율을 끈 판에서 옛 배율 몫을 센다 (병종:등급 r · x · 공격 배율 k)
+##   --fold       : 다른 mode 에서도 같은 몫을 센다 (예: --mode=real --fold)
+##   --mode=kitvs : 키트 기술의 상성 필드(vs) —— 카드 · 칸 · 대상 · 값 · 설명
+##   (11/28 병종 배율 제거 뒤 작업 전 규칙은 --old --ratio —— --ratio 는 DB 가 읽을 때 병종 배율 · 옛 stat_adjust 를 켠다)
 var args := {}
 var idx := {}
 
@@ -22,6 +27,8 @@ func _ready() -> void:
 		_old_rules()
 	if args.has("probe"):
 		Battle.mu_probe_on = true
+	if args.has("fold") or str(args.get("mode", "")) == "fold":
+		Battle.ratio_probe_on = true
 	match str(args.get("mode", "lab")):
 		"dump": _dump()
 		"duel": _duel(Array(str(args.get("a", "")).split(",")), Array(str(args.get("b", "")).split(",")), int(args.get("seeds", "20")), "")
@@ -29,12 +36,18 @@ func _ready() -> void:
 		"real": _real()
 		"pair": _pair()
 		"traits": _traits()
+		"fold": _fold()
+		"kitvs": _kitvs()
 	if args.has("probe"):
 		_probe_print()
+	if Battle.ratio_probe_on:
+		_fold_print()
 	get_tree().quit(0)
 
 
 func _old_rules() -> void:
+	if not DB.class_ratio_on:
+		push_warning("--old 는 명령줄 --ratio 와 함께 줘야 병종 배율 · 옛 능력치 보정(stat_adjust)까지 켠다 (DB 가 읽을 때 정한다)")
 	DB.class_counter_on = true
 	Battle.tune_over["engage"] = {"pin_atk": 0.6, "pin_taken": 1.4, "rogue_front": 2.5, "rogue_free": 1.3, "horse_bow": 1.4, "horse_low": 1.25, "brace": 0.3, "spear_impact": 2.0, "spear_mirror": 2.0}
 	Battle.mu_clamp_on = false
@@ -298,6 +311,67 @@ func _items(items: Array, i: int):
 		if DB.ITEM_BY_NAME.has(str(nm)):
 			out.append(DB.ITEM_BY_NAME[str(nm)])
 	return out if not out.is_empty() else null
+
+
+## 11/28 병종 배율 녹이기 (docs/병종배율_제거_1128.md) —— 같은 등급 무작위 9장 덱끼리 (--n=판 수, 자리 바꿔 두 번). 기인은 기인 + 전설 섞음
+##   배율을 끈 판에서 Battle.ratio_probe 가 「켜져 있었다면 곱해졌을 옛 배율」을 피해 무게로 센다 → _fold_print
+func _fold() -> void:
+	var n := int(args.get("n", "12"))
+	for g in str(args.get("groups", "3,4,5,6,7,8,kiin")).split(","):
+		var pool := []
+		for k in DB.C:
+			var c = DB.C[k]
+			if DB.is_foe(k) or c.kind == "retired": continue
+			if g == "kiin":
+				if DB.is_kiin(k): pool.append(k)
+			elif int(c.tier) == int(g) and not DB.is_kiin(k):
+				pool.append(k)
+		pool.sort()
+		if pool.size() < 4: continue
+		var r := RandomNumberGenerator.new()
+		r.seed = 777 + (99 if g == "kiin" else int(g))
+		for i in n:
+			var da := []
+			var dbk := []
+			for j in 9:
+				da.append(pool[r.randi() % pool.size()])
+				dbk.append(pool[r.randi() % pool.size()])
+			for flip in [false, true]:
+				var st := {"seed": 0, "knobs": {},
+					"A": {"deck": dbk if flip else da, "form": "eorin", "tac": "균형", "morale": 100, "equip": true},
+					"B": {"deck": da if flip else dbk, "form": "eorin", "tac": "균형", "morale": 100, "equip": true}}
+				var bt: Dictionary = Share.battle(st, 3000 + i * 2 + (1 if flip else 0))
+				Battle.tr_mul = {"A": 1.0, "B": 1.0}
+				Battle.side_trait = {"A": {}, "B": {}}
+				var b := RtBattle.new(bt.seed)
+				b.run(bt.a.cards, bt.a.form, bt.a.morale, bt.a.equip, bt.b.cards, bt.b.form, bt.b.morale, bt.b.equip, bt.title, bt.foe, [], Run.policy_for(bt))
+				b.units.clear()
+
+
+## 옛 배율 r (피해 무게 평균) · 상대 방어/내 공격 x · 같은 실효 피해가 되는 공격 배율 k (피해 A·A/(A+D) 에서 k²(1+x) = r(k+x))
+func _fold_print() -> void:
+	var p: Dictionary = Battle.ratio_probe
+	var ks := p.keys()
+	ks.sort()
+	print("\n── 병종 배율 녹이기 (병종:등급 · 피해 몫 · 옛 배율 r · 방어/공격 x · 공격 배율 k)")
+	for key in ks:
+		var v: Array = p[key]
+		if float(v[0]) <= 0.0: continue
+		var rr := float(v[1]) / float(v[0])
+		var x := float(v[2]) / float(v[0])
+		var k := (rr + sqrt(rr * rr + 4.0 * (1.0 + x) * rr * x)) / (2.0 * (1.0 + x))
+		print("FOLD\t%s\t%d\t%.4f\t%.4f\t%.4f" % [key, int(v[0]), rr, x, k])
+
+
+## 11/28 상성 기술 (kit.json 칸의 vs) —— 키트 장수의 칸 · 대상 · 값 · 설명이 실제 skills_of 사본에 들어갔는지
+func _kitvs() -> void:
+	var ks: Array = DB.C.keys()
+	ks.sort()
+	for k in ks:
+		if not Kit.on(k): continue
+		for sk in Kit.skills_of(k):
+			if sk.has("vs"):
+				print("VS\t%s\t%s\t%d\t%s\t%s\t%s\t%s" % [k, DB.C[k].name, int(DB.C[k].tier), DB.C[k].tag, sk.slot, JSON.stringify(sk.vs), str(Kit.cell(k, sk.slot).get("d", ""))])
 
 
 func _probe_print() -> void:

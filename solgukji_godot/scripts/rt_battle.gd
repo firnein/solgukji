@@ -2490,7 +2490,9 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 				_mu_pre *= engage_v("brace", 1.0)      # 11/28 합성 배율(Battle._matchup)로 —— 묶기 범위 안에서
 				painted_charge = "brace"
 			else:
-				m *= cav_charge * (1.0 + mv(a, "charge_amp"))
+				m *= (cav_charge if DB.class_ratio_on else 1.0) * (1.0 + mv(a, "charge_amp"))      # 11/28 병종 배율 끔 —— 돌격 배율은 빼고(몫은 기병 class_base 능력치로) 돌격 특기(charge_amp)만
+				if not DB.class_ratio_on and ratio_probe_on:
+					_rp_pre *= cav_charge
 				stats["charges"] = stats.get("charges", 0) + 1
 				painted_charge = "hit"
 				if _sg != null:      # 1.2 기병 —— 돌격 개성(맹습 · 즉시 돌격 · 무쌍) 계수 · 말풍선
@@ -2692,6 +2694,10 @@ func int_hit(a: Unit, d: Unit, mult: float, spread: int) -> void:
 			if int(a.c.tier) >= 7 and is_caster(a.c) and not _pinned(a):
 				# 유생과 불멸 제어형은 안전한 자리에서 장거리 기여를 보완한다.
 				ranged_scale = 1.55 if a.c.tag == "유생" else 1.38 if int(a.c.tier) == 7 and a.c.tag == "모사" else 1.18
+				if not DB.class_ratio_on:      # 11/28 병종 배율 끔 —— 책략계 모두 같은 값 (유생 · 불멸 모사 몫은 class_base 능력치로)
+					if ratio_probe_on:
+						_rp_pre *= ranged_scale / 1.18
+					ranged_scale = 1.18
 			m *= ranged_scale
 	super.int_hit(a, d, m, spread)
 	if _in_ult and not (_ult_by != null and _ult_by.ult != null and bool(_ult_by.ult.get("mini", false))) and _wind.has(d) and d.camp != a.camp:

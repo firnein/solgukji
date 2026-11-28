@@ -900,8 +900,7 @@ static func ult_desc(u: Dictionary, tier := 0) -> String:
 
 
 static func aff_desc(tag: String, which: String) -> String:
-	var a: Dictionary = DB.D.AFF[tag]
-	var src: Dictionary = a.b if which == "pref" else a.p
+	var src: Dictionary = DB.aff_mod(tag, which)      # 11/28 병종 배율을 끄면 모든 병종이 같은 값
 	var out := []
 	for s in src:
 		if s == "pierce":

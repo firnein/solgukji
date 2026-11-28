@@ -696,8 +696,8 @@ func eff(u: Unit, stat: String) -> float:
 	if zone == null:
 		zone = DB.aff_of(c.tag, u.line, u.side)
 		_zone_of[u] = zone
-	if zone == "pref": v *= _sm(DB.D.AFF[c.tag].b, stat)
-	elif zone == "bad": v *= _sm(DB.D.AFF[c.tag].p, stat)
+	if zone == "pref": v *= _sm(DB.aff_mod(c.tag, "pref"), stat)      # 11/28 병종 배율을 끄면 모든 병종이 같은 값 (DB.AFF_FLAT)
+	elif zone == "bad": v *= _sm(DB.aff_mod(c.tag, "bad"), stat)
 	if u.item != null or u.item2 != null:
 		for iid in [u.item, u.item2]:
 			if iid:
@@ -1343,6 +1343,8 @@ static func num(v: float) -> String:
 func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0) -> void:
 	var pre := _mu_pre      # 11/28 실시간 엔진이 넘긴 자리 배율 (창벽 · 창병끼리) —— 합성 배율(_matchup)에 넣는다
 	_mu_pre = 1.0
+	var rpre := _rp_pre     # 11/28 점검 —— 실시간 엔진이 넘긴 옛 병종 배율 몫 (돌격 cav_charge · 책략계 원거리 병종 차)
+	_rp_pre = 1.0
 	if d.caps.has("도적") and d.c.tag == "도적" and rng.randf() < 0.45:
 		L("mo", "%s 몸을 틀어 흘려냈다" % ga(nm(d)), {"fx": "dodge", "a": a.key, "f": d.key})
 		return
@@ -1380,6 +1382,8 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	var mu := _kiin_matchup(a, d)      # 교변 장합 —— 상성이 불리한 공격은 아군이 덜 받는다
 	dmg *= mu
 	var loss := _stand(d, _kiin_guard(d, maxf(1, roundf(dmg * K.troop * pace * atk_up * _len_k * _one))))
+	if ratio_probe_on and a.camp != d.camp:
+		_ratio_probe(a, d, loss, A, Dv, rpre)
 	if _in_ult and _ult_by != null and not ult_cap.is_empty():
 		loss = _ult_clamp(d, loss)
 	var shared := 0.0
@@ -1512,7 +1516,10 @@ static func _gv(k: String, dflt: float) -> float:
 
 
 ## 병종 배율 —— 점검 덮어쓰기 → class_guard 순으로 찾고 없으면 1. 값이 등급표면 그 등급 값
-static func class_tune(key: String, tag: String, tier: int) -> float:
+## 11/28 병종 배율을 끄면(DB.class_ratio_on 거짓) 준 피해 dmg · 받는 피해 taken 은 1 (점검 덮어쓰기 tune_over 는 그대로 먹는다. raw 는 끈 상태에서도 데이터 값 —— 점검용)
+static func class_tune(key: String, tag: String, tier: int, raw := false) -> float:
+	if not raw and not DB.class_ratio_on and key in ["dmg", "taken"] and not tune_over.get(key, {}).has(tag):
+		return 1.0
 	var v = tune_over.get(key, {}).get(tag, DB.GUARD.get(key, {}).get(tag, 1.0))
 	if v is Dictionary:
 		return float(v.get(str(tier), 1.0))
@@ -1554,7 +1561,7 @@ func _shred_tick() -> void:
 
 ## 병종 역할 배율 (tag_roles) —— 준 피해에 곱한다
 func _role_mul(a: Unit, d: Unit, phys: bool) -> float:
-	if not tag_roles:
+	if not tag_roles or not DB.class_ratio_on:      # 11/28 병종 배율 끔 —— 창병 SPEAR_ATK · 기병 CHARGE · horse_after · 궁병 bow_cover · 도적 rogue_all · dmg 모두 1 (몫은 class_base 능력치로)
 		return 1.0
 	var g := 1.0
 	if phys and INT_TAG.has(d.c.tag):      # 책략계는 물리에 덜 맞는다 (후열이 먼저 무너져 3장 덱 승률 21~42%) —— 11/5 책사도 (생존 26~33%)
@@ -1562,6 +1569,39 @@ func _role_mul(a: Unit, d: Unit, phys: bool) -> float:
 	if a.c.tag == "기병":
 		g *= ROLE.horse_all
 	return _role_tag(a, d, phys) * g * class_tune("dmg", a.c.tag, a.c.tier)      # 11/6 #15 책략 전용 배율(INT_LOW · strat_int …)은 쓰지 않는다 —— 피해 경로가 하나. 11/8 병종 배율. 11/28 받는 쪽 병종 배율(taken) · 맞붙음 상성은 _matchup 으로
+
+
+## 11/28 점검 (tests/cls_audit --mode=fold) —— 병종 배율을 끈 판에서 타격마다 「켜져 있었다면 곱해졌을 옛 배율」을 피해 무게로 센다.
+##   key "병종:등급" (기인은 "병종:기인") → [피해 합, 피해 × 옛 배율 합, 피해 × 상대 방어/내 공격 합]. 옛 배율 = _role_tag · horse_all · dmg (+ 실시간 cav_charge · 원거리 병종 차)
+static var ratio_probe_on := false
+static var ratio_probe := {}
+var _rp_pre := 1.0
+var _rp_charged := {}
+
+
+func _ratio_probe(a: Unit, d: Unit, loss: float, A: float, Dv: float, rpre: float) -> void:
+	var m := rpre * class_tune("dmg", a.c.tag, a.c.tier, true)
+	match a.c.tag:
+		"창병":
+			m *= SPEAR_ATK.get(a.c.tier, 0.6)
+		"기병":
+			m *= ROLE.horse_all
+			if not a.countering and not _rp_charged.has(a):
+				_rp_charged[a] = true
+				m *= ROLE.horse_after if _kv(d.camp, "no_charge") else CHARGE.get(a.c.tier, ROLE.charge) * (1.5 if _kv(a.camp, "charge_up") else 1.0)
+			else:
+				m *= ROLE.horse_after
+		"궁병":
+			if units.any(func(o): return o.alive and o.camp == a.camp and o.c.tag == "창병"):
+				m *= ROLE.bow_cover
+		"도적":
+			m *= ROLE.rogue_all
+	var key := "%s:%s" % [a.c.tag, "기인" if str(a.c.get("kind", "")) == "kiin" else str(a.c.tier)]
+	var r: Array = ratio_probe.get(key, [0.0, 0.0, 0.0])
+	r[0] += loss
+	r[1] += loss * m
+	r[2] += loss * Dv / maxf(1.0, A)
+	ratio_probe[key] = r
 
 
 ## 11/28 사용자: "병종 상성을 없애고 일부 특기로 대처 · −85% 같은 극단은 없어야" (docs/상성_제거_1128.md)

@@ -34,7 +34,10 @@ var ICON := {}           # 병종 -> Texture2D (흰색, modulate 로 칠한다)
 var font_display: Font
 var font_body: Font
 var font_bold: Font
-var STAT_ADJ := {}      # 능력치 보정 (set_stat_adjust)
+var STAT_ADJ := {}      # 능력치 보정 (set_stat_adjust) —— 지금 곱한 표
+var STAT_ADJ_SRC := {}  # 11/28 옛 병종 · 등급 능력치 보정 (cards_ext.json stat_adjust —— 병종 배율을 켠 옛 규칙에서만)
+var CLASS_BASE := {}    # 11/28 병종 · 등급 기본 능력치 (cards_ext.json class_base —— 병종 배율을 뺀 몫을 녹였다)
+var _BASE_TR := {}      # 보정 전 원본 병력
 var CARD_ADJ := {}      # 11/10 카드별 힘 배율 {id: 배율 | {st, tr, psv}} (data/cards_ext.json card_adjust, apply_card_adjust) —— 능력치(공 · 방 · 책 · 책방) · 병력 · 특기 세기. 속도 · PV 는 그대로
 var _card_adj_on := {}  # 지금 곱해 둔 능력치 배율 (다시 불러도 겹쳐 곱하지 않게)
 var _card_adj_tr := {}  # 지금 곱해 둔 병력 배율
@@ -207,7 +210,11 @@ func _load() -> void:
 			"kind": r[13], "need": r[14]}
 	for k in C:
 		_BASE[k] = {"atk": C[k].atk, "def": C[k].def, "int": C[k].int, "res": C[k].res, "spd": C[k].spd}
-	set_stat_adjust(ext.get("stat_adjust", {}))
+	if OS.get_cmdline_user_args().has("--ratio"):      # 11/28 점검(tests/cls_audit --old)만 —— 병종 배율을 켠 옛 규칙으로 읽는다
+		class_ratio_on = true
+	STAT_ADJ_SRC = ext.get("stat_adjust", {})
+	CLASS_BASE = ext.get("class_base", {})
+	set_stat_adjust(STAT_ADJ_SRC if class_ratio_on else CLASS_BASE)
 	for r in D.RECDEF:
 		RECOF[r[0]] = r[1]
 	for k in LINES.recipes:
@@ -2132,12 +2139,21 @@ func ult_wait(k: String, u: Dictionary) -> float:
 
 ## 능력치 보정 (솔국지 확장, data/cards_ext.json stat_adjust) —— 원본 HTML 수치(game.json)는 그대로 두고 곱한다.
 ## {"병종": {"등급": {"atk": 0.9, ...}}} —— 다시 부르면 원본에서 새로 계산한다 (점검 장면이 값을 바꿔 볼 때)
+## 11/28 병종 배율을 끈 뒤(class_ratio_on 거짓)에는 stat_adjust 대신 class_base 를 읽는다 —— 병종 · 등급 기본 능력치 배율 {"병종": {"등급": {atk, def, spd, tr}}}.
+##   전투 배율(창병 공격 · 기병 돌격 · 받는 피해 …)을 뺀 몫을 카드 능력치로 녹인 값이다 (화면 공 · 방 · 병력도 이 값). atk 는 책략(int) · def 는 책방(res)에도, tr 은 병력(100 단위)
 func set_stat_adjust(adj: Dictionary) -> void:
 	STAT_ADJ = adj
+	var body := adj == CLASS_BASE and not CLASS_BASE.is_empty()
 	for k in C:
 		var m: Dictionary = adj.get(C[k].tag, {}).get(str(C[k].tier), {})
 		for s in _BASE[k]:
-			C[k][s] = _BASE[k][s] * float(m.get(s, 1.0))
+			var f = m.get(s, 1.0)
+			if body and not m.has(s):
+				f = m.get({"int": "atk", "res": "def"}.get(s, s), 1.0)
+			C[k][s] = _BASE[k][s] * float(f)
+		if not _BASE_TR.has(k):
+			_BASE_TR[k] = int(C[k].tr)
+		C[k].tr = int(roundf(float(_BASE_TR[k]) * float(m.get("tr", 1.0)) / 100.0) * 100) if m.has("tr") else _BASE_TR[k]
 
 
 ## 11/9 사용자: 기인 · 초월은 여전히 너무 낮은 병력 —— 같은 병종 불멸 평균의 이만큼으로 몸(병력 · 공격 · 방어)과 PV 를 맞춘다.
@@ -2184,9 +2200,10 @@ func set_branch(tr_mul: float, st_mul: float, ktr := BRANCH_KIIN_TR, kst := BRAN
 		var kn := is_kiin(k)
 		var tm: float = ktr if kn else tr_mul
 		var sm: float = kst if kn else st_mul
-		var fo: float = sm * (im[2] / im[4]) / (mine[2] / n)
-		var fd: float = sm * (im[3] / im[4]) / (mine[3] / n)
-		c.tr = int(roundf(float(s.tr) * tm * (im[0] / im[4]) / (mine[0] / n) / 100.0) * 100)
+		var bp: Dictionary = {} if class_ratio_on else CLASS_BASE.get(c.tag, {}).get("기인" if kn else "초월", {})      # 11/28 병종 배율을 녹인 몫 중 초월 · 기인 몫 (불멸 평균에 맞춘 몸 위에 곱한다 —— 옛 배율의 등급 차)
+		var fo: float = sm * (im[2] / im[4]) / (mine[2] / n) * float(bp.get("atk", 1.0))
+		var fd: float = sm * (im[3] / im[4]) / (mine[3] / n) * float(bp.get("def", 1.0))
+		c.tr = int(roundf(float(s.tr) * tm * float(bp.get("tr", 1.0)) * (im[0] / im[4]) / (mine[0] / n) / 100.0) * 100)
 		c.pv = maxi(1, roundi(float(s.pv) * sqrt(tm * sm) * (im[1] / im[4]) / (mine[1] / n)))
 		c.atk = roundf(s.atk * fo); c["int"] = c.atk
 		c["def"] = roundf(s["def"] * fd); c.res = c["def"]
@@ -2276,6 +2293,25 @@ func aff_of(tag: String, line: String, side: String) -> String:
 	if a.bad[0] == line and a.bad[1] == side:
 		return "bad"
 	return ""
+
+
+## 11/28 선호 자리 보너스 · 나쁜 자리 벌칙 (which "pref" · "bad") —— 병종 배율을 끄면(class_ratio_on 거짓) 모든 병종이 같은 값(AFF_FLAT).
+##   궁병의 「적 후열 직접 타격」(pierce)은 배율이 아니라 동작이라 남긴다. 켜면 game.json AFF 의 병종마다 다른 b · p
+const AFF_FLAT := {"pref": {"atk": 1.15}, "bad": {"atk": 0.8}}
+var _aff_cache := {}      # 전투 eff 가 자주 부른다 —— [병종, which, 스위치] → 표 (고치지 말 것)
+func aff_mod(tag: String, which: String) -> Dictionary:
+	var ck := [tag, which, class_ratio_on]
+	if _aff_cache.has(ck):
+		return _aff_cache[ck]
+	var a: Dictionary = D.AFF.get(tag, {})
+	var src: Dictionary = a.get("b" if which == "pref" else "p", {})
+	var out: Dictionary = src
+	if not class_ratio_on:
+		out = AFF_FLAT[which].duplicate()
+		if which == "pref" and src.has("pierce"):
+			out["pierce"] = src.pierce
+	_aff_cache[ck] = out
+	return out
 
 
 # ───────── 보드 생성 (원본 genBoard / autoPlace) ─────────
@@ -2932,6 +2968,11 @@ func trait_text(t: Dictionary) -> String:
 ## 상성이 하던 역할은 상성 특기(거마 · 강노 · 급습 · 자객 —— passives.json counter)가 맡는다. docs/상성_제거_1128.md
 const CLASS_COUNTER_ON := false
 var class_counter_on := CLASS_COUNTER_ON      # 점검(tests/cls_audit --old)만 바꾼다
+## 11/28 사용자: "비율 다 빼고 그냥 스킬로 밸런스 잡을꺼야" —— 병종 배율(창병 공격 SPEAR_ATK · 기병 첫 돌격 CHARGE · 돌격 뒤 horse_after · 실시간 돌격 cav_charge ·
+##   궁병 엄호 bow_cover · 도적 rogue_all · class_guard dmg · taken · 책략계 원거리 배율 병종 차 · 선호 자리 병종 차)를 끈다. 값은 데이터 · 상수에 남겨 true 면 예전 그대로.
+##   뺀 몫은 병종 · 등급 기본 능력치(cards_ext.json class_base)로 녹였다 —— 옛 능력치 보정(stat_adjust)은 true 일 때만. 점검은 명령줄 --ratio (tests/cls_audit --old). docs/병종배율_제거_1128.md
+const CLASS_RATIO_ON := false
+var class_ratio_on := CLASS_RATIO_ON
 func cls_mul(a: String, d: String, tier := 8) -> float:
 	if not class_counter_on or CLASS_COUNTER.is_empty():
 		return 1.0
