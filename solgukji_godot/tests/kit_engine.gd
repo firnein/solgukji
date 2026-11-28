@@ -257,7 +257,7 @@ func _check_cooldown() -> void:
 				n_old += 1
 		secs_old += _on_field(old[0], ko)
 	ok(n > 0 and short == 0, "관우 —— 같은 칸 기술은 재사용 대기 안에 다시 나가지 않는다 (%d번 · 어긋남 %d · Q %d W %d E %d)" % [n, short, per.q, per.w, per.e])
-	ok(n / maxf(1.0, secs) <= n_old / maxf(1.0, secs_old) * 1.05, "관우 기술 발동 간격 (11/27 잽 3~4초 · 결정타 12~14초 —— 예전보다 잦지 않으면 된다) —— 예전(충전) %.1f초에 한 번 → 지금 %.1f초에 한 번" % [secs_old / maxf(1.0, n_old), secs / maxf(1.0, n)])
+	ok(secs / maxf(1.0, n) >= 1.5, "관우 기술 발동 간격 (11/28 옛 충전 방식과 비교하던 것을 절대값으로 —— 능력치가 바뀌면 옛 방식 간격도 따라 흔들렸다. 평균 1.5초보다 잦지 않으면 된다) —— 예전(충전) %.1f초에 한 번 → 지금 %.1f초에 한 번" % [secs_old / maxf(1.0, n_old), secs / maxf(1.0, n)])
 
 
 # ───────── 5) 105칸 ─────────
