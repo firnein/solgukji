@@ -70,15 +70,25 @@ static var up_any := false           # 점검(tests/kit_engine --immortal · --t
 ## 바탕 배율 —— 키트 장수는 일반 특기 · 일반 단체 특기를 쓰지 않아 그만큼 약해지고, 기술은 재사용 대기로 드물어진다. 강화가 없어도 늘 곱해 예전 세기에 맞춘다 (실제 대전 덱 —— tests/kit_measure)
 ##   base_sk 일반기술(q · w · e) 피해 배율 · base_ult 고유기(r) 타격 배율 · base_p 고유 특기(p) 수치 배율
 ##   base_sup 기술 · 고유기가 아군에게 주는 회복 · 강화 배율 (기술의 heal · tHeal · allyBuff, 고유기 아군 효과의 heal · morale · buff, 지속은 그대로)
-static var base_sk := 1.08
-static var base_ult := 1.4           # 11/27 사용자 "고유기를 좀 덜 나가게 · 대신 파급력은 좀 올려" —— 1.08 → 1.4 (아래 ult_gauge · ult_charges · ult_cap_bonus 와 함께)
+## 11/29 사용자 "응 다 빼" —— 바탕 배율 · 칸 배율(data/kit.json 칸의 mul · sup)을 모두 1 로 (docs/숨은효과_제거_1129.md). true 면 예전 값(1.08 · 1.4 · 1.0 · 1.2 와 칸 배율) 그대로
+const MUL_ON := false
+static var cell_mul_on := MUL_ON     # 칸 배율 (q · w · e 의 mul · sup, r 의 mul, p 의 mul) —— 데이터는 그대로 두고 읽지 않는다
+static var base_sk := 1.08 if MUL_ON else 1.0
+static var base_ult := 1.4 if MUL_ON else 1.0           # 11/27 사용자 "고유기를 좀 덜 나가게 · 대신 파급력은 좀 올려" —— 1.08 → 1.4 (아래 ult_gauge · ult_charges · ult_cap_bonus 와 함께) · 11/29 뺌
 ## 고유기 리듬 (11/27) —— 일반기술 대기(잽 3~4 · 주력 5~6 · 큰 수 8~10 · 결정타 12~14초)보다 드물게, 한 방은 크게
 ##   ult_gauge 기가 차는 속도 배율 (첫 고유기 12초 안팎 → 16초 안팎) · ult_charges 한 판 최대 횟수 (신화 3 → 2) · ult_cap_bonus 고유기 한 방 상한(Battle.ult_cap)에 더하는 몫
 static var ult_gauge := 0.75
 static var ult_charges := 2
 static var ult_cap_bonus := 0.1
 static var base_p := 1.0
-static var base_sup := 1.2
+static var base_sup := 1.2 if MUL_ON else 1.0
+
+
+## 칸 배율 (mul · sup) —— cell_mul_on 이 거짓이면 1
+static func cell_mul(k, slot: String, key := "mul") -> float:
+	if not cell_mul_on:
+		return 1.0
+	return float(cell(k, slot).get(key, 1.0))
 
 static var _data := {}
 
@@ -292,9 +302,9 @@ static func skills_of(k: String) -> Array:
 				sk["n"] = str(cl.n)
 			if cl.has("cond"):
 				sk["cond"] = str(cl.cond)
-			if cl.has("mul") and _hits(sk.eff):
+			if cell_mul_on and cl.has("mul") and _hits(sk.eff):
 				sk.eff["mult"] = float(sk.eff.mult) * float(cl.mul)
-			if cl.has("sup"):
+			if cell_mul_on and cl.has("sup"):
 				_sup_skill(sk.eff, float(cl.sup))
 			if cl.get("eff") is Dictionary:      # 카드 기술의 효과 값 덮어쓰기 (그 키만)
 				for key in cl.eff:
@@ -354,7 +364,7 @@ static func ult_of(k: String):
 	if u == null:
 		return null
 	var out := apply_ult(u)
-	var x := float(cell(k, "r").get("mul", 1.0))
+	var x := cell_mul(k, "r")
 	if x != 1.0:
 		for e in out.get("eff", []):
 			var t := str(e.get("t", ""))
@@ -372,7 +382,7 @@ static func ult_of(k: String):
 
 ## 그 장수의 고유 특기 배율 —— 바탕 배율 × 그 장수 p 칸의 mul
 static func p_mul_of(k) -> float:
-	return base_p * float(cell(k, "p").get("mul", 1.0))
+	return base_p * cell_mul(k, "p")
 
 
 ## 전투가 고유 특기에 곱하는 값 —— 바탕 배율. 주인에게 붙는 수치(p_scales 가 참인 키)와 단체 효과 세기(scale · fscale)에 곱한다 (인자는 옛 강화 목록 —— 쓰지 않는다)
