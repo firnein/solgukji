@@ -41,7 +41,7 @@ func _ready() -> void:
 	var card := str(args.get("card", "c177"))
 	var card2 := ""      # 편성에 올릴 둘째 키트 장수 (2칸을 다 채운 장수)
 	for k in DB.C:
-		if Kit.on(k) and k != card:
+		if Kit.can_up(k) and k != card:      # 11/28 키트를 다 켜서 —— 강화할 수 있는(신화) 장수로
 			card2 = k
 			break
 	var r := Run.new()
@@ -146,7 +146,7 @@ func _ready() -> void:
 	# 가지지 않은 키트 장수 —— 보기만
 	var other := ""
 	for k in DB.C:
-		if Kit.on(k) and r.have(k) <= 0:
+		if Kit.can_up(k) and r.have(k) <= 0:
 			other = k
 			break
 	gs.card_info(other)
@@ -155,8 +155,8 @@ func _ready() -> void:
 	ok(sec != null and _buttons(sec).is_empty() and _rows(sec).size() == 5 and _find(sec, "KitRule") == null, "가지지 않은 %s —— 다섯 줄 · 강화 효과는 보이고 버튼은 없다" % DB.C[other].name)
 	# 키트가 아닌 장수는 예전 그대로
 	var plain := ""
-	for k in DB.by_tier(7):
-		if not Kit.on(k) and not DB.is_foe(k) and DB.has_ult(k):
+	for k in DB.by_tier(5):      # 11/28 불멸 · 초월 · 기인 키트를 켜서 키트가 아닌 장수는 전설 이하
+		if not Kit.on(k) and not DB.is_foe(k) and str(DB.C[k].get("kind", "")) != "retired":
 			plain = k
 			break
 	gs.card_info(plain)
@@ -220,7 +220,7 @@ func _ready() -> void:
 	on.dev_fake_room("evening_prep")
 	await _wait(0.5)
 	var plain7 := ""
-	for k in DB.by_tier(7):
+	for k in DB.by_tier(5):
 		if not Kit.on(k) and not DB.is_foe(k):
 			plain7 = k
 			break
