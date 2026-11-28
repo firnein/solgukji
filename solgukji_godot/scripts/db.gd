@@ -1320,6 +1320,15 @@ func _apply_roles() -> void:
 				PSV.level[p] = lvp
 			lad = out
 		PSV.ladder[p] = lad
+	for tn in PSV.get("counter", {}):      # 11/28 상성 특기 (passives.json counter) —— 인물의 등급 5 이상 카드에
+		if tn.begins_with("_") or not PSV.traits.has(tn):
+			continue
+		for p in PSV.counter[tn]:
+			var lad: Array = PSV.ladder.get(p, [])
+			if not lad.any(func(e): return e[0] == tn):
+				lad = lad.duplicate()      # 빌린 사다리(ladder_from)를 함께 쓰는 인물에게 번지지 않게
+				lad.append([tn, 5])
+				PSV.ladder[p] = lad
 	for p in r.get("kiin", {}):
 		var t: String = r.kiin[p][0]
 		var lad: Array = PSV.ladder.get(p, [])
@@ -1355,7 +1364,7 @@ func passives_of(k: String):
 		for e in lad:
 			if c.tier < int(e[1]) or (e.size() > 2 and c.tier > int(e[2])):
 				continue
-			if kit_on and e[0] != kit_p:      # 키트 장수 —— 고유 특기(칸 P)만
+			if kit_on and e[0] != kit_p:      # 키트 장수 —— 고유 특기(칸 P)만 (11/28 상성 특기도 붙지 않는다 —— 키트가 대신)
 				continue
 			var t: Dictionary = PSV.traits[e[0]]
 			var attr: String = t.get("attr", "")
@@ -1487,7 +1496,8 @@ func passive_hits(g: Dictionary, owner_k: String, k: String) -> bool:
 	return false
 
 
-const MOD_LABEL := {"atk": "공격", "def": "방어", "int": "공격", "spd": "속도", "troop": "병력",      # 11/6 #15 책략 → 공격 (책략방어는 11/7 데이터에서 방어로)
+const MOD_LABEL := {"atk": "공격", "def": "방어", "int": "공격", "spd": "속도", "troop": "병력", "vs_cav": "기병에게 주는 피해", "vs_bow": "궁병에게 주는 피해", "vs_spear": "창병에게 주는 피해", "vs_int": "책략계에게 주는 피해",      # 11/28 상성 특기
+	      # 11/6 #15 책략 → 공격 (책략방어는 11/7 데이터에서 방어로)
 	"morale": "시작 사기", "crit": "치명타 확률", "critd": "치명타 피해", "icrit": "치명타 확률", "rate": "기술 준비 속도",
 	"dr": "받는 피해 -", "idr": "받는 피해 -", "rout": "패주 확률 -", "shock": "큰 손실 충격 -",
 	"counter": "반격", "stres": "상태이상 저항", "low_atk": "절반 이하 공격", "avenge": "아군 이탈마다 공격",
@@ -2918,8 +2928,12 @@ func trait_text(t: Dictionary) -> String:
 	return s
 
 
+## 11/28 사용자: 병종 상성을 없앤다 —— 상성표(class_counter)는 데이터에 남겨 두고 이 스위치로만 끈다 (true 면 예전 그대로).
+## 상성이 하던 역할은 상성 특기(거마 · 강노 · 급습 · 자객 —— passives.json counter)가 맡는다. docs/상성_제거_1128.md
+const CLASS_COUNTER_ON := false
+var class_counter_on := CLASS_COUNTER_ON      # 점검(tests/cls_audit --old)만 바꾼다
 func cls_mul(a: String, d: String, tier := 8) -> float:
-	if CLASS_COUNTER.is_empty():
+	if not class_counter_on or CLASS_COUNTER.is_empty():
 		return 1.0
 	# 책략계가 끼는 상성은 등급마다 세기가 다르다 (책략은 낮은 등급에서 약하고 높은 등급에서 세다)
 	var amt := float(CLASS_COUNTER.amt)
