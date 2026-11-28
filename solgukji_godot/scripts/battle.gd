@@ -959,7 +959,8 @@ func _do_minor(u: Unit, t: Unit, m: Dictionary, mk: String, foes: Array, allies:
 		if m.has("foe"):
 			t.buffs.append({"stat": m.foe.stat, "amt": float(m.foe.amt), "dur": int(m.foe.dur)})
 		if m.has("morale"):
-			t.morale = maxf(0.0, t.morale - float(m.morale))
+			morale_loss(t, float(m.morale), u)
+			t.morale = maxf(0.0, t.morale)
 		if m.has("extra"):
 			if phys: phys_hit(u, t, float(m.extra) * tl, true)
 			else: int_hit(u, t, float(m.extra) * tl, 1)
@@ -1038,8 +1039,9 @@ func _minor_act(u: Unit, t: Unit, a: Dictionary, x: float, tl: float, phys: bool
 			_mi_zone(u, t, str(st[0]), float(st[1]) * tl, int(st[2]), float(a.r) * x, float(a.sec))
 		"rout":
 			if t.alive:
-				t.morale = maxf(0.0, t.morale - float(a.morale) * x)
-				u.mdmg += float(a.morale) * x
+				var ml := morale_loss(t, float(a.morale) * x, u)
+				t.morale = maxf(0.0, t.morale)
+				u.mdmg += ml
 				if not m.has("st"):
 					inflict(u, t, "confuse", 1.0, 1)
 		"rally":
@@ -1694,11 +1696,80 @@ func morale_hit(d: Unit, amt: float, who: String, spread: int, src: Unit) -> voi
 	var a: float = amt * pace * _one * (K.aoe if spread >= 3 else 1.0) * morale_guard(src, d)
 	if tag_roles and src and src.c.tag == "모사": a *= ROLE.schem_morale * sup_mul("모사", src.c.tier)      # 11/8 지원 등급 성장
 	if src: a *= 1.0 + mv(src, "mdeal")
-	a *= 1.0 - mv(d, "mshield")
+	if morale_one:
+		a = morale_cap(d, a * (1.0 - mshield_of(d)))
+	else:
+		a *= 1.0 - mv(d, "mshield")
 	d.morale -= a
 	if src: src.mdmg += a
 	L("mo", "『%s』에 %s의 군세가 술렁인다 — 사기 %d 감소" % [who, nm(d), roundi(a)],
 		{"fx": "morale", "f": d.key, "m": a})
+
+
+## 11/28 사기 일원화 (docs/사기_피해_조정_1128.md, 사용자 "1,2,3 진행해") —— 적이 일으킨 사기 감소는 모두 이 길로:
+## 등급 저항(morale_guard —— 낮은 등급이 높은 등급의 사기를 꺾으면 준다) · 받는 사기 피해 −(mshield + 초월 지휘 오라) · 초당 상한.
+## 개성(sig_rt) · 키트(kit_rt) · 패업 · 개전 특기 · 기인 개전 · 역병 · 공포(terror) · 잡기술 · 군략이 옛날에는 o.morale -= 값 으로 바로 깎았다 (저항 · 감소 · 상한 없음).
+## 반파 · 괴멸 · 총붕괴 · 결전 · 패주 전염(정산 구조 사기)은 적이 직접 깎는 것이 아니라 여기로 오지 않는다.
+static var morale_one := true          # false 면 옛 길 (직접 깎기는 저항 · 감소 · 상한 없이) —— 점검 장면 비교용
+static var morale_cap_sec := 8.0       # 한 부대가 1초 창마다 적에게 잃는 사기 상한 (0 이면 끔 · 실시간 엔진만 —— 턴 엔진은 _tm 이 없다)
+var _mcap := {}                        # 부대 key -> [창 시작 초, 그 창에서 잃은 사기]
+static var cmd_aura_on := true         # 초월 지휘 오라를 쓴다 (점검 장면 비교용)
+var _cmd_u: Array = []                 # 초월 지휘 오라 장수 (mshield_aura —— 원술 칭제 · 소교 청아, passives.json sig · _cmd_setup)
+
+
+## 받는 사기 피해 − (0 ~ 0.9) —— 특기 mshield + 같은 진영 지휘 오라 중 가장 센 것 (살아 있는 동안)
+func mshield_of(d: Unit) -> float:
+	var x := mv(d, "mshield")
+	var c := 0.0
+	for o in _cmd_u:
+		if o.alive and o.camp == d.camp:
+			c = maxf(c, float(o.m.get("mshield_aura", 0.0)))
+	return clampf(x + c, 0.0, 0.9)
+
+
+## 초당 상한 —— 1초 창마다 morale_cap_sec 까지만 깎는다. 실제로 깎을 양을 돌려준다
+func morale_cap(d: Unit, a: float) -> float:
+	if morale_cap_sec <= 0.0 or a <= 0.0 or not _by_distance():
+		return a
+	var w: Array = _mcap.get(d.key, [-9.0, 0.0])
+	if _tm - float(w[0]) >= 1.0:
+		w = [_tm, 0.0]
+	var x := minf(a, maxf(0.0, morale_cap_sec - float(w[1])))
+	w[1] = float(w[1]) + x
+	_mcap[d.key] = w
+	return x
+
+
+## 적이 일으킨 사기 감소 하나 —— 실제로 깎은 양을 돌려준다 (src 가 없으면 등급 저항 없음). timed = false 는 개전 · 군략 단계처럼 시각 밖의 일 (상한 밖)
+func morale_loss(d: Unit, v: float, src: Unit, timed := true) -> float:
+	if d == null or v <= 0.0:
+		return 0.0
+	var a := v
+	if morale_one:
+		a *= morale_guard(src, d) * (1.0 - mshield_of(d))
+		if timed:
+			a = morale_cap(d, a)
+	d.morale -= a
+	return a
+
+
+func _cmd_setup() -> void:
+	_cmd_u.clear()
+	_mcap.clear()
+	if not cmd_aura_on:
+		return
+	for u in units:
+		if float(u.m.get("mshield_aura", 0.0)) > 0.0:
+			_cmd_u.append(u)
+
+
+## 진영에서 살아 있는 가장 높은 등급 장수 (행동 장수가 없는 사기 감소의 등급 저항 —— 개전 특기)
+func _side_top(cp: String) -> Unit:
+	var best: Unit = null
+	for o in units:
+		if o.alive and o.camp == cp and (best == null or o.c.tier > best.c.tier):
+			best = o
+	return best
 
 
 func heal_troop(d: Unit, ratio: float, who: String, src: Unit) -> void:
@@ -1951,8 +2022,7 @@ func tick_status(frac := 1.0, final := true) -> void:
 					stats.burn += bv
 					var tr := _side_max(_foe(u.camp), "terror")
 					if tr > 0:
-						u.morale -= tr * pace * frac
-						stats.terror += tr * pace * frac
+						stats.terror += morale_loss(u, tr * pace * frac, null)
 					if s.get("sp", 0.0) > 0 and rng.randf() < 1.0 - pow(1.0 - float(s.sp), frac):
 						spreads.append([u, s])
 					if final:
@@ -1964,7 +2034,7 @@ func tick_status(frac := 1.0, final := true) -> void:
 					if final:
 						L("st", "%s의 상처가 벌어진다 — 병력 %s 손실" % [nm(u), num(s.val * _len_k)], {"fx": "tick", "f": u.key, "st": "bleed", "n": s.val * _len_k})
 				"plague":
-					u.morale -= s.val * frac
+					morale_loss(u, s.val * frac, null)      # (등급 저항은 걸 때 inflict 가 이미 입혔다)
 					if final:
 						L("st", "%s의 군세에 역병이 돈다 — 사기 %d 감소" % [nm(u), roundi(s.val)], {"fx": "tick", "f": u.key, "st": "plague", "m": s.val})
 		if not final:
@@ -2483,7 +2553,10 @@ func _most_hurt(cp: String):
 func _after_hit(a: Unit, d: Unit, loss: float) -> void:
 	if scheme_enabled and d.alive and mv(a, "jolt") > 0:
 		var jolt := minf(mv(a, "jolt") * pace, maxf(0.0, loss) / maxf(1.0, d.max) * 100.0 * JOLT_PER_HP_PERCENT)
-		jolt *= morale_guard(a, d) * clampf(1.0 - mv(d, "mshield"), 0.0, 1.0)
+		if morale_one:
+			jolt = morale_cap(d, jolt * morale_guard(a, d) * (1.0 - mshield_of(d)))
+		else:
+			jolt *= morale_guard(a, d) * clampf(1.0 - mv(d, "mshield"), 0.0, 1.0)
 		d.morale -= jolt
 		a.mdmg += jolt
 		stats.jolts += jolt
@@ -2725,7 +2798,7 @@ func _paeup_tick(dt: float) -> void:
 			var hit := false
 			for o in units:
 				if o.alive and o.camp != cp and o.pos.distance_to(z.pos) <= 250.0:
-					o.morale -= 2.0 * dt
+					morale_loss(o, 2.0 * dt, z)
 					hit = true
 			if hit and _pa_use("wei_aura_log", cp, 1):
 				L("sk", "%s의 위진소요진 —— 둘레의 적이 기세에 눌린다" % nm(z), {"fx": "skill", "a": z.key, "name": "위진소요진", "kind": "phys"})
@@ -3192,13 +3265,13 @@ func _kiin_open() -> void:
 			var back := units.filter(func(o): return o.camp == fo and o.alive)
 			back.sort_custom(func(x, y): return pri(x) > pri(y))
 			if not back.is_empty():
-				back[0].morale -= 40.0
+				morale_loss(back[0], 40.0, sx, false)      # 개전 —— 상한 밖
 				inflict(sx, back[0], "confuse", 1, 2)
 				L("sk", "%s 적 후열 %s 습격했다" % [ga(nm(sx)), eul(nm(back[0]))], {"fx": "skill", "a": sx.key, "name": "백인시비", "kind": "phys"})
 		var gh := _kv(cp, "morale_crash")  # 난무 가후 —— 적 전원 사기 −25
 		if gh:
 			for o in units:
-				if o.alive and o.camp == fo: o.morale -= 18.0
+				if o.alive and o.camp == fo: morale_loss(o, 18.0, gh, false)
 			L("sk", "%s의 난무 —— 적진이 흔들린다" % nm(gh), {"fx": "skill", "a": gh.key, "name": "난무", "kind": "int"})
 	_kiin_wave()
 
@@ -3784,11 +3857,14 @@ func _finish_groups(got: Dictionary, owner: Dictionary) -> void:
 			L("sk", "%s의 고유 특기 『%s』 — %s" % [nm(u), u.kit_p, str(DB.PSV.traits[u.kit_p].get("d", ""))],
 				{"fx": "passive", "a": u.key, "name": u.kit_p, "n": pn}.merged(_kit_tag(u, "p")))
 	# 병력·사기는 시작 값에 바로 반영한다
+	_cmd_setup()
 	for u in units:
 		if mv(u, "troop") > 0:
 			u.max = roundf(u.max * (1.0 + mv(u, "troop")))
 			u.troops = u.max
-		u.morale = clampf(u.morale + mv(u, "morale") - mv(u, "foe_morale"), 0, 200)
+		u.morale = clampf(u.morale + mv(u, "morale"), 0, 200)
+		morale_loss(u, mv(u, "foe_morale"), _side_top(_foe(u.camp)), false)      # 11/28 개전 특기(적 시작 사기 −)도 등급 저항 · 받는 사기 피해 − 를 거친다 (상한 밖)
+		u.morale = clampf(u.morale, 0, 200)
 
 
 func _scope_hits(scope: String, u: Unit, t: Unit) -> bool:

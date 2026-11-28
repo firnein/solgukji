@@ -356,7 +356,11 @@ func _put(cp: String, e: Dictionary, cur: Dictionary) -> void:
 				u.morale = clampf(u.morale + v, 0.0, 200.0)
 		"foe_morale":
 			for u in _side(_foe(cp), null):
-				u.morale = clampf(u.morale + v, 0.0, 200.0)
+				if v < 0.0:
+					b.morale_loss(u, -v, null, false)      # 11/28 사기 일원화 —— 받는 사기 피해 − 를 거친다 (군략 단계 —— 상한 밖)
+					u.morale = clampf(u.morale, 0.0, 200.0)
+				else:
+					u.morale = clampf(u.morale + v, 0.0, 200.0)
 		"heal":
 			for u in _side(cp, e.get("who")):
 				u.troops = minf(u.max, u.troops + u.max * v)

@@ -304,8 +304,7 @@ func resolve(u, j: int, sk: Dictionary, ts: Array, foes: Array, allies: Array) -
 			t.kt["root_t"] = maxf(float(t.kt.get("root_t", 0.0)), b._tm + float(e.root))
 			t.vel = Vector2.ZERO
 		if e.has("msteal"):
-			var ms := minf(float(e.msteal), maxf(0.0, t.morale))
-			t.morale -= ms
+			var ms: float = b.morale_loss(t, minf(float(e.msteal), maxf(0.0, t.morale)), u)      # 11/28 사기 일원화 (Battle.morale_loss)
 			u.morale = minf(200.0, u.morale + ms)
 			u.mdmg += ms
 			b.L("mo", "『%s』 —— %s의 사기를 빼앗았다 (사기 %d)" % [str(sk.n), b.nm(t), roundi(ms)], {"fx": "morale", "f": t.key, "m": ms})
@@ -1757,7 +1756,7 @@ func _up_kill_fear(u, j: int, _sk: Dictionary, up: Dictionary, hit: Array, foes:
 		return
 	var n := 0
 	for o in _around(u, _live(foes), float(up.get("r", 150.0))):
-		o.morale -= float(up.get("morale", 20.0))
+		b.morale_loss(o, float(up.get("morale", 20.0)), u)
 		n += 1
 	_kup(u, Kit.SLOTS[j], "적을 베어 넘기자 둘레 적 %d부대의 사기가 꺾인다" % n)
 
@@ -1793,8 +1792,7 @@ func _up_msteal_st(u, j: int, _sk: Dictionary, up: Dictionary, hit: Array, _foes
 	for t in hit:
 		if not t.alive or t.camp == u.camp or not b.has_st(t, str(up.get("st", "burn"))):
 			continue
-		var ms := minf(float(up.get("m", 8.0)), maxf(0.0, t.morale))
-		t.morale -= ms
+		var ms: float = b.morale_loss(t, minf(float(up.get("m", 8.0)), maxf(0.0, t.morale)), u)
 		u.morale = minf(200.0, u.morale + ms)
 		u.mdmg += ms
 		tot += ms
@@ -2253,7 +2251,7 @@ func _p_tick(u, up: Dictionary) -> void:
 				if not near.is_empty():
 					u.kt["p_next"] = tm + float(up.get("every", 6.0))
 					for o in near:
-						o.morale -= float(up.get("morale", 8.0))
+						b.morale_loss(o, float(up.get("morale", 8.0)), u)
 					_kup(u, "p", "폭정에 둘레 적 %d부대의 사기가 꺾인다" % near.size(), str(near[0].key))
 		"low_purge":      # 11/27 불멸 (관우 괄골요독) —— 병력이 꺾이면 한 번, 상태이상을 모두 씻고 잠시 걸리지 않는다
 			if not u.kt.get("p_used", false) and u.troops < u.max * float(up.get("below", 0.5)):

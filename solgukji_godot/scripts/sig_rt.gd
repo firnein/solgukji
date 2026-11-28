@@ -18,6 +18,7 @@ const KEYS := ["slow_self", "gauge_top", "gauge_refund", "def_weak", "ward_aura"
 	"escort", "seek_rear", "die_hard", "burn_out", "twin", "dr_last",      # 1.2 창병
 	"revive", "fire_chain", "gauge_cut", "cult", "dr_early_all",      # 1.2 책사 · 옛 술사 장수
 	"cav_show",      # 1.2 기병 —— 숫자만 바뀌는 특기(속도 · 방어 · 회복 · 수몰 저항)의 말풍선 표식 (값은 1, 판정에는 안 쓴다)
+	"mshield_aura",      # 11/28 초월 지휘 (원술 · 소교) —— 아군 전체가 받는 사기 피해 − (Battle.mshield_of 가 읽는다)
 	"rear_land", "breach", "rescue", "bridge", "feign_fire", "breakout", "flee", "body_guard"]      # 11/22 특별한 특기 —— 전장 행동을 바꾼다 (아래 「특별한 특기」)
 const SPECIAL_KEYS := ["rear_land", "breach", "rescue", "bridge", "feign_fire", "breakout", "flee", "body_guard"]
 
@@ -313,10 +314,10 @@ func after_hit(a, d, loss: float, far: bool) -> void:
 		_stat("sig_slow_on")
 		_note(a, "slow_on", "맞힌 적의 발이 늦어졌다")
 	if v(a, "morale_on") > 0.0:
-		d.morale -= v(a, "morale_on")
+		var ml: float = b.morale_loss(d, v(a, "morale_on"), a)      # 11/28 사기 일원화 (Battle.morale_loss)
 		_stat("sig_morale_on")
 		_note_s(a, "morale_on", "적의 사기를 꺾었다", false)
-		a.mdmg += v(a, "morale_on")
+		a.mdmg += ml
 	if v(a, "gauge_on") > 0.0:
 		if d.ult != null:
 			d.gauge = maxf(0.0, d.gauge - v(a, "gauge_on"))
@@ -615,8 +616,7 @@ func _auras() -> void:
 		if v(u, "roar") > 0.0:
 			var hit := _near(u, fo)
 			for o in hit:
-				o.morale -= v(u, "roar")
-				u.mdmg += v(u, "roar")
+				u.mdmg += b.morale_loss(o, v(u, "roar"), u)
 				o.sga["spd"] = float(o.sga.get("spd", 0.0)) - 0.2
 			if not hit.is_empty():
 				_note(u, "roar", "일갈 —— 주변 적이 움츠러든다", ROAR_SAY, false)
@@ -1592,8 +1592,7 @@ func _special_hit(a, d) -> void:
 		var n := 0
 		for o in _foes(a):
 			if o == d or b._gap(o, d) <= BREACH_R:
-				o.morale -= v(a, "breach") * (1.0 if o == d else 0.5)
-				a.mdmg += v(a, "breach") * (1.0 if o == d else 0.5)
+				a.mdmg += b.morale_loss(o, v(a, "breach") * (1.0 if o == d else 0.5), a)
 				n += 1
 		_sp(a, "breach_hit", "%s의 본진을 꿰뚫었다 —— 적 %d부대가 흔들린다" % [b.nm(d), n])
 	elif kind == "rescue":
@@ -1612,8 +1611,7 @@ func _special_tick() -> void:
 				if o.pos.distance_to(u.pos) <= LAND_R + o.hw:
 					if b.is_caster(u.c): b.int_hit(u, o, v(u, "rear_land"), 1)
 					else: b.phys_hit(u, o, v(u, "rear_land"), true)
-					o.morale -= LAND_MORALE
-					u.mdmg += LAND_MORALE
+					u.mdmg += b.morale_loss(o, LAND_MORALE, u)
 					n += 1
 			u.sg["sp_dr"] = LAND_DR
 			u.sg["sp_dr_t"] = tm + LAND_DR_T
@@ -1674,8 +1672,7 @@ func _special_tick() -> void:
 		if near.size() >= BRIDGE_N or (near.size() >= 2 and u.troops < u.max * 0.6):
 			u.sg["br_cd"] = tm + BRIDGE_CD
 			for o in near:
-				o.morale -= v(u, "bridge")
-				u.mdmg += v(u, "bridge")
+				u.mdmg += b.morale_loss(o, v(u, "bridge"), u)
 				o.sg["back"] = tm + BRIDGE_BACK
 			_stat("sig_bridge_n", near.size())
 			_sp(u, "bridge", "장판교의 호령 —— 적 %d부대가 겁먹고 물러선다" % near.size(), false)
