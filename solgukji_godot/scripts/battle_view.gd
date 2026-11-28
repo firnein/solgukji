@@ -2894,7 +2894,11 @@ func _retarget(u: int) -> void:
 			if t > clock + 0.05:
 				next = t
 				break
-		var span := clampf(next - clock if next > 0 else 1.6 * pace, 0.8, 3.5 * pace)     # 대전을 늘린 만큼 흘려 넣는 창도 늘린다
+		# 11/28 사용자: "1500, 2400 딜이 막 박히는데 상단 체력바는 1씩 빠르게 떨어짐" —— 예전에는 다음 손실 예정까지(0.8~3.5초) 흘려 넣어
+		# 큰 타격이 숫자와 따로 놀고 막대 · 병력 글이 쉬지 않고 조금씩 줄었다. 이제 타격마다 짧게(0.12~0.35초) 따라잡아 숫자가 뜰 때 함께 빠진다
+		var span := clampf(0.22 * pace, 0.12, 0.35)
+		if next > 0 and next - clock < span:
+			span = maxf(0.08, next - clock)
 		drain[u][0] = gap / span
 	else:
 		drain[u][0] = -gap / 0.5            # 회복은 빠르게
