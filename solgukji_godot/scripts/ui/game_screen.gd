@@ -113,8 +113,27 @@ var _coach_shown := -9
 var online: Online = null     # 온라인 대전 중이면 있다 (scripts/ui/online.gd)
 
 
+## 11/28 사용자: "pc 기본해상도 1920 1080 으로" —— 기본 창은 project.godot 의 1920×1080. 화면이 그보다 작은 PC(노트북 1366×768 등)는
+## 창이 화면 밖으로 넘치지 않게 작업 영역의 92% 안으로 16:9 를 지켜 줄이고 가운데에 둔다 (휴대폰 · 창이 이미 바뀐 경우는 그대로)
+func _fit_pc_window() -> void:
+	if OS.has_feature("mobile") or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		return
+	var scr := DisplayServer.window_get_current_screen()
+	var area := DisplayServer.screen_get_usable_rect(scr)
+	var want := Vector2i(1920, 1080)
+	if DisplayServer.window_get_size() != want or area.size.x <= 0:
+		return
+	if area.size.x >= want.x and area.size.y >= want.y:
+		return
+	var k := minf(area.size.x * 0.92 / want.x, area.size.y * 0.92 / want.y)
+	var sz := Vector2i(roundi(want.x * k), roundi(want.y * k))
+	DisplayServer.window_set_size(sz)
+	DisplayServer.window_set_position(area.position + (area.size - sz) / 2)
+
+
 func _ready() -> void:
 	Settings.load_cfg()
+	_fit_pc_window()
 	if not SHOW_DOTS:
 		Settings.dots = false      # 고르는 칸을 숨겼으니 예전에 점묘로 저장했어도 3D 로
 	Sfx.music("title")
