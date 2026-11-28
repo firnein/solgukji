@@ -75,6 +75,7 @@ static func burst() -> float:
 static var int_troop := 1.7
 static var rout_hp := 0.3          # 병력이 이 비율 아래면 턴 끝마다 패주를 굴린다
 static var rout_hp_slope := 1.5    # (rout_hp - 남은 비율) × 이만큼 —— 10% 남으면 30%
+static var rout_keep := 0.5        # 11/28 사용자: 병력이 이 비율 넘게 남은 부대는 사기가 바닥이어도 사기 패주를 굴리지 않는다 (사기 낮음 → 능력치 감소는 그대로 · 결전 · 총붕괴도 같다). 1.0 이면 예전처럼
 static var ults_enabled := true     # 고유기 켜기 (밸런스 비교용으로 끌 수 있다)
 static var passives_enabled := true  # 특기(개인·단체) 켜기
 static var temper_enabled := true    # 11/7 고유기 기질 —— 장수별 게이지 원천 · 발동 조건 (끄면 모두 같은 원천 · 시간 대기만)
@@ -2789,7 +2790,7 @@ func _pa_wei(o: Unit) -> bool:
 	return not _paeup.is_empty() and o.alive and _paeup.get("wei_aura:" + o.camp) == o
 
 
-## 실시간 틱 —— 장료 위진소요진(둘레 250 안 적 사기 초당 −2) · 손권 제왕술(15초마다 고유기 장수 하나의 기를 가득)
+## 실시간 틱 —— 장료 위진소요진(둘레 250 안 적 사기 초당 −1) · 손권 제왕술(15초마다 고유기 장수 하나의 기를 가득)
 func _paeup_tick(dt: float) -> void:
 	if _paeup.is_empty():
 		return
@@ -2799,7 +2800,7 @@ func _paeup_tick(dt: float) -> void:
 			var hit := false
 			for o in units:
 				if o.alive and o.camp != cp and o.pos.distance_to(z.pos) <= 250.0:
-					morale_loss(o, 2.0 * dt, z)
+					morale_loss(o, 1.0 * dt, z)      # 11/28 −2 → −1 (장료 1 대 초월 · 불멸 3 에서 적이 병력을 남긴 채 사기로만 무너지던 것)
 					hit = true
 			if hit and _pa_use("wei_aura_log", cp, 1):
 				L("sk", "%s의 위진소요진 —— 둘레의 적이 기세에 눌린다" % nm(z), {"fx": "skill", "a": z.key, "name": "위진소요진", "kind": "phys"})
@@ -3432,7 +3433,7 @@ func _settle(frac: float, final: bool) -> String:
 		var r := u.troops / u.max
 		if tac != null and tac.no_rout(u):      # 11/15 군략 부동여산 —— 이 단계 패주 안 함
 			continue
-		var pm := maxf(K.routMin, (30 - u.morale) * K.routSlope) if u.morale <= 30 else 0.0
+		var pm := maxf(K.routMin, (30 - u.morale) * K.routSlope) if u.morale <= 30 and r <= rout_keep else 0.0
 		var pt := (rout_hp - r) * rout_hp_slope if r < rout_hp else 0.0
 		if pm <= 0 and pt <= 0: continue
 		var p := 1.0 - (1.0 - pm) * (1.0 - pt)

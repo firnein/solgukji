@@ -34,6 +34,8 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	atk0 = Battle.atk_up
+	if args.has("keep"):      # 11/28 패주 문턱 (Battle.rout_keep) —— 1.0 이면 문턱 없음
+		Battle.rout_keep = float(args.keep)
 	if str(args.get("mode", "")) == "probe":      # 지휘 오라가 붙었나 —— 카드 특기 사본의 mshield_aura
 		for k in ["c145", "c151"]:
 			print(k, " ", DB.C[k].name, " ", str(DB.passives_of(k)))
@@ -228,6 +230,6 @@ func _print(sg: String, a: Dictionary) -> void:
 	var n := maxf(1, a.n)
 	var d := maxf(1, a.dec)
 	var wl: float = a.win_left / d
-	print("[단계 %s · 피해 ×%.2f · 상한 %s] 판 %d · A 승 %.0f%% · 길이 %.1f초 · 쓰러진 부대 %d 중 사기 패주 %.0f%% · 병력 50%%+ 남기고 %.0f%% (그중 결전 45초 뒤 %d/%d) · 진 쪽 남은 %.0f%% · 이긴 쪽 남은 %.0f%% (민심 배율 %.3f)" % [
+	print("[단계 %s · 피해 ×%.2f · 상한 %s] 판 %d · A 승 %.0f%% · 길이 %.1f초 · 쓰러진 부대 %d 중 사기 패주 %.0f%% · 병력 50%%+ 남기고 %.0f%% (그중 결전 45초 뒤 %d/%d) · 진 쪽 남은 %.0f%% · 이긴 쪽 남은 %.0f%% (민심 배율 0.35 + 0.9 × 이긴 쪽 남은 = %.3f)" % [
 		sg, Battle.atk_up / OLD_ATK, str(Battle.morale_cap_sec), a.n, 100.0 * a.w / n, a.len / n, a.fall,
-		100.0 * a.mor / maxf(1, a.fall), 100.0 * a.half / maxf(1, a.fall), a.half_late, a.half, 100.0 * a.lose_left / d, 100.0 * wl, 0.35 + wl])
+		100.0 * a.mor / maxf(1, a.fall), 100.0 * a.half / maxf(1, a.fall), a.half_late, a.half, 100.0 * a.lose_left / d, 100.0 * wl, 0.35 + Run.HP_FOE_MUL * wl])
