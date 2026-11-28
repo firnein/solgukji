@@ -255,7 +255,20 @@ static func _hits(eff: Dictionary) -> bool:
 	return float(eff.get("mult", 0.0)) > 0.0
 
 
-## 그 장수의 일반기술 셋(q · w · e) —— 전투가 쓰는 사본 [{n, eff, cond, cd, slot, free?}]. 칸에 sk 가 있으면 그 새 기술, 없으면 카드의 그 차례 기술(mul 배 · cond 덮어쓰기).
+## 11/28 상성 기술 —— 칸의 "vs": {병종: 몫} (병종은 창병 · 기병 · 궁병 · 도적 · 책사 · 모사 · 유생, 또는 「책략계」 = 책사 · 모사 · 유생). 그 기술의 타격이 그 병종에게 주는 피해 ×(1 + 몫).
+##   병종 상성표 · 상성 특기 대신 기술로 상성을 준다 (사용자 "창병쪽 q 에 기병에게 추가 피해 이런게 붙는다던지"). 설명(d)에 「기병에게 피해 +30%」처럼 적는다
+static func vs_of(sk: Dictionary, tag: String) -> float:
+	var vs = sk.get("vs")
+	if not (vs is Dictionary):
+		return 0.0
+	if vs.has(tag):
+		return float(vs[tag])
+	if tag in ["책사", "모사", "유생"] and vs.has("책략계"):
+		return float(vs["책략계"])
+	return 0.0
+
+
+## 그 장수의 일반기술 셋(q · w · e) —— 전투가 쓰는 사본 [{n, eff, cond, cd, slot, free?, vs?}]. 칸에 sk 가 있으면 그 새 기술, 없으면 카드의 그 차례 기술(mul 배 · cond 덮어쓰기).
 ## 바탕 배율(base_sk · base_sup)이 들어 있다. 화면도 이 사본의 수치를 보이면 엔진과 같다
 static func skills_of(k: String) -> Array:
 	var out := []
@@ -290,6 +303,8 @@ static func skills_of(k: String) -> Array:
 			break
 		sk["slot"] = slot
 		sk["cd"] = float(cl.get("cd", 8.0))
+		if cl.get("vs") is Dictionary:      # 11/28 상성 기술 —— 이 기술의 타격이 그 병종에게 주는 피해 + (kit_rt.hit_mul)
+			sk["vs"] = (cl.vs as Dictionary).duplicate()
 		out.append(apply_skill(sk))
 	return out
 

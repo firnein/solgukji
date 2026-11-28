@@ -242,8 +242,14 @@ func fire(u, j: int, foes: Array, allies: Array, extra := {}, again := false) ->
 	var x: Dictionary = extra.duplicate()
 	if sk.eff.has("act"):
 		x["act"] = str(sk.eff.act)
+	var pv_u = _vs_u
+	var pv: Dictionary = _vs
+	_vs_u = u if sk.has("vs") else null      # 11/28 상성 기술 —— 이 기술을 쓰는 동안 그 장수의 타격에 vs 몫 (hit_mul)
+	_vs = sk
 	var ts: Array = b._sk_cast(u, j, sk, foes, allies, x)
 	resolve(u, j, sk, ts, foes, allies)
+	_vs_u = pv_u
+	_vs = pv
 
 
 ## 닿는 적이 없어 기다리는 차례 —— free 기술이 준비됐으면 쓴다 (썼으면 true)
@@ -1189,8 +1195,17 @@ func on_fall(u) -> void:
 
 
 ## 받는 피해 배율 —— 표식(받는 피해 +) · 보호(받는 피해 −)
+var _vs_u = null          # 11/28 상성 기술을 쓰는 중인 장수 (fire 안에서만)
+var _vs: Dictionary = {}  # 그 기술 사본 (vs 필드)
+
+
 func hit_mul(_a, d) -> float:
 	var m := 1.0
+	if _vs_u != null and _a == _vs_u and not b._in_ult:
+		var vv := Kit.vs_of(_vs, str(d.c.tag))
+		if vv != 0.0:
+			m *= 1.0 + vv
+			b.stats["vs_hits"] = int(b.stats.get("vs_hits", 0)) + 1
 	if not _pat.is_empty() and _pat.has(d.camp):      # 11/27 육손 지구전
 		if b._tm < float(_pat[d.camp][0]):
 			m *= 1.0 - float(_pat[d.camp][1])

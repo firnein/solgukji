@@ -56,6 +56,7 @@ func _ready() -> void:
 	if not a.has("cells"):
 		_check_events()
 		_check_determinism()
+		_check_vs()
 	print("장수 키트 엔진 점검 —— 실패 %d" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -246,7 +247,7 @@ func _check_cooldown() -> void:
 				if last.has(s) and float(e.tm) - float(last[s]) < float(Kit.cell("c177", s).cd) - 0.11:
 					short += 1
 				last[s] = float(e.tm)
-		secs += float(res[0].len)
+		secs += _on_field(res[0], k)
 		Kit.enabled = false
 		var old: Array = _run(a, b, _pol({}), sd)
 		Kit.enabled = true
@@ -254,7 +255,7 @@ func _check_cooldown() -> void:
 		for e in old[0].ev:
 			if str(e.get("fx", "")) == "skill" and str(e.get("a", "")) == ko and DB.C["c177"].sks.any(func(x): return str(x.n) == str(e.get("name", ""))):
 				n_old += 1
-		secs_old += float(old[0].len)
+		secs_old += _on_field(old[0], ko)
 	ok(n > 0 and short == 0, "관우 —— 같은 칸 기술은 재사용 대기 안에 다시 나가지 않는다 (%d번 · 어긋남 %d · Q %d W %d E %d)" % [n, short, per.q, per.w, per.e])
 	ok(n / maxf(1.0, secs) <= n_old / maxf(1.0, secs_old) * 1.05, "관우 기술 발동 간격 (11/27 잽 3~4초 · 결정타 12~14초 —— 예전보다 잦지 않으면 된다) —— 예전(충전) %.1f초에 한 번 → 지금 %.1f초에 한 번" % [secs_old / maxf(1.0, n_old), secs / maxf(1.0, n)])
 
@@ -283,6 +284,31 @@ func _scenes(k: String, slot: String) -> Array:
 
 
 ## 병종 목록대로 그 등급 카드를 하나씩 (인물 겹치지 않게, 이름순 —— 그 등급에 모자라면 아래 등급에서)
+## 그 부대가 싸운 시간 (무너진 사건 fx "rout" 의 시각, 없으면 판 길이) —— 11/28 발동 간격은 판 길이가 아니라 살아 있던 시간으로 잰다
+##   (병종 배율 제거로 관우가 판 끝까지 살아남자 판 길이 기준 간격이 짧아 보였다: 예전 2.5초 → 지금 2.0초. 살아 있던 시간 기준이면 둘 다 같은 잣대)
+func _on_field(r: Dictionary, key: String) -> float:
+	for e in r.ev:
+		if str(e.get("fx", "")) == "rout" and str(e.get("f", "")) == key:
+			return float(e.get("tm", r.len))
+	return float(r.len)
+
+
+## 11/28 상성 기술 (kit.json 칸의 vs) —— 만인적 장비(c178) Q 「기병에게 피해 +60%」: 사본에 들어가고, 기병을 칠 때만 타격에 붙는다 (stats.vs_hits)
+func _check_vs() -> void:
+	var sks: Array = Kit.skills_of("c178")
+	ok(not sks.is_empty() and float(sks[0].get("vs", {}).get("기병", 0.0)) == 0.6, "상성 기술 —— 장비 Q 사본에 vs 기병 0.6")
+	ok(str(Kit.cell("c178", "q").get("d", "")).contains("기병에게 피해 +60%"), "상성 기술 —— 설명에 「기병에게 피해 +60%」")
+	ok(Kit.vs_of({"vs": {"책략계": 0.5}}, "유생") == 0.5 and Kit.vs_of({"vs": {"기병": 0.3}}, "창병") == 0.0, "상성 기술 —— 책략계는 책사 · 모사 · 유생, 다른 병종은 0")
+	var n := {}
+	for foe in ["기병", "궁병"]:
+		var b: Array = _tagged([foe, foe, foe], 7, "c178")
+		var bt := RtBattle.new(41)
+		bt.run(DB.auto_place(["c178"], "eorin"), "eorin", 100.0, null, DB.auto_place(b, "eorin"), "eorin", 100.0, null, "", "", [], _pol({}))
+		n[foe] = int(bt.stats.get("vs_hits", 0))
+		bt.units.clear()
+	ok(n["기병"] > 0 and n["궁병"] == 0, "상성 기술 —— 기병 상대 타격에만 붙는다 (기병 %d · 궁병 %d)" % [n["기병"], n["궁병"]])
+
+
 func _tagged(tags: Array, tier: int, not_person_of: String) -> Array:
 	var pool: Array = []
 	for tr in [tier, tier - 1, tier - 2]:
