@@ -1198,13 +1198,43 @@ var _vs_u = null          # 11/28 상성 기술을 쓰는 중인 장수 (fire �
 var _vs: Dictionary = {}  # 그 기술 사본 (vs 필드)
 
 
+var _vs_rp := {}          # 11/29 저녁 카드 id → [r 칸, p 칸] (vs 가 있는 칸만, 없으면 null) —— 한 판 동안 캐시
+
+
+## 11/29 저녁 사용자 "상성은 Q 에만 남길 필요 없고, W · E · R · P 에 붙어도 됨" —— q · w · e 는 그 기술을 쓰는 동안(fire), r 은 그 장수의 고유기 타격,
+##   p(고유 특기 —— 늘 켜진 칸)는 그 장수의 모든 타격에 vs 몫. 칸마다 따로 곱한다 (설명 글 d 에 「기병에게 피해 +30%」처럼 적는다)
+func _rp_vs(a) -> Array:
+	var id := str(a.c.get("id", ""))
+	if not _vs_rp.has(id):
+		var pr := [null, null]
+		if Kit.on(id):
+			for i in 2:
+				var cl := Kit.cell(id, ["r", "p"][i])
+				if cl.get("vs") is Dictionary and not (cl.vs as Dictionary).is_empty():
+					pr[i] = cl
+		_vs_rp[id] = pr
+	return _vs_rp[id]
+
+
 func hit_mul(_a, d) -> float:
 	var m := 1.0
+	var tag := str(d.c.tag)
 	if _vs_u != null and _a == _vs_u and not b._in_ult:
-		var vv := Kit.vs_of(_vs, str(d.c.tag))
+		var vv := Kit.vs_of(_vs, tag)
 		if vv != 0.0:
 			m *= 1.0 + vv
 			b.stats["vs_hits"] = int(b.stats.get("vs_hits", 0)) + 1
+	var rp := _rp_vs(_a)
+	if rp[0] != null and b._in_ult and b._ult_by == _a:
+		var vr := Kit.vs_of(rp[0], tag)
+		if vr != 0.0:
+			m *= 1.0 + vr
+			b.stats["vs_hits_r"] = int(b.stats.get("vs_hits_r", 0)) + 1
+	if rp[1] != null:
+		var vp := Kit.vs_of(rp[1], tag)
+		if vp != 0.0:
+			m *= 1.0 + vp
+			b.stats["vs_hits_p"] = int(b.stats.get("vs_hits_p", 0)) + 1
 	if not _pat.is_empty() and _pat.has(d.camp):      # 11/27 육손 지구전
 		if b._tm < float(_pat[d.camp][0]):
 			m *= 1.0 - float(_pat[d.camp][1])
