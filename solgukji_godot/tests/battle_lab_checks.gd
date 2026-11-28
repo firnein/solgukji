@@ -71,7 +71,7 @@ func _ready() -> void:
 	lab._random_mix("A")
 	assert(Decks.counts_of(lab.side.A.deck) == Decks.PRESETS[0].counts)
 	var before: Array = lab.side.A.deck.duplicate()
-	lab.side.A.deck_list.select(0)
+	lab._select_slot("A", 0)
 	lab.side.A.list.select(0)
 	var replacement: String = lab.side.A.list.get_item_metadata(0)
 	lab._replace_selected("A")

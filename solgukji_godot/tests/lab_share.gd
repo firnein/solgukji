@@ -3,6 +3,7 @@ extends Node
 ##   godot --headless --path solgukji_godot res://tests/lab_share.tscn
 const Decks := preload("res://scripts/lab/battle_lab_decks.gd")
 const Share := preload("res://scripts/lab/lab_share.gd")
+const Kit := preload("res://scripts/kit.gd")      # 장수 키트 (class_name 없이)
 const LabScene := "res://scenes/battle_lab.tscn"
 
 
@@ -69,9 +70,51 @@ func _ready() -> void:
 	_ok(lab._state(31337) == want and lab.seed_box.value == 31337 and not lab.seed_rand.button_pressed, "실험실 설정 그대로")
 	_ok(is_equal_approx(RtBattle.int_mul, 1.5) and is_equal_approx(lab._knob_box.int_mul.value, 1.5) and lab.side.A.morale_box.value == 77, "엔진 수치 · 칸 맞춤")
 	_ok(not lab._share_load("솔국지실험:망가짐"), "실험실 망가진 글 거절")
+	# 6. 키트 강화 (11/28) —— 신화 줄 Q~P 를 찍으면 공유 글 · 전투 정책 kit · 결과표에 · 불멸/초월/기인 스위치는 실험실 안에서만
+	var myth := ""
+	var imm := ""
+	for k in DB.C:
+		if myth == "" and Kit.can_up(k): myth = k
+		if imm == "" and int(DB.C[k].tier) == Kit.IMMORTAL_TIER and DB.has_ult(k) and not DB.is_foe(k) and DB.C[k].kind != "retired" and Kit.data().has(k): imm = k
+	_ok(myth != "" and imm != "", "신화 · 불멸 키트 장수가 있다")
+	var kit0 := [Kit.immortal, Kit.trans, Kit.kiin, Kit.up_any]
+	lab.side.A.deck = [myth]
+	lab.side.B.deck = [imm]
+	lab._fill_deck("A")
+	lab._fill_deck("B")
+	lab._toggle_kit("A", myth, "q", true)
+	lab._toggle_kit("A", myth, "r", true)
+	lab._toggle_kit("A", myth, "w", true)      # 3칸째는 막힌다
+	_ok(lab.side.A.kit == {myth: ["q", "r"]}, "강화는 장수당 2칸")
+	lab._toggle_kit("B", imm, "q", true)
+	_ok(lab.side.B.kit.is_empty(), "스위치가 꺼졌으면 불멸 강화 못 함")
+	lab._set_kit_all(true)
+	_ok(Kit.immortal and Kit.up_any and Kit.can_up(imm), "스위치 켜면 불멸 강화 가능")
+	lab._toggle_kit("B", imm, "p", true)
+	lab._fill_deck("B")
+	_ok(lab.side.B.kit == {imm: ["p"]}, "불멸 강화 칸")
+	var bt: Dictionary = lab._bt(77)
+	var pol := Run.policy_for(bt)
+	_ok(pol.has("kit") and pol.kit.A == {myth: ["q", "r"]} and pol.kit.B == {imm: ["p"]}, "강화가 전투 정책 kit 로")
+	var kr := Run.simulate(bt, [], pol)
+	var ka = kr.roster.filter(func(u): return u.camp == "A")[0].get("kit")
+	var kb = kr.roster.filter(func(u): return u.camp == "B")[0].get("kit")
+	_ok(ka == ["q", "r"] and kb == ["p"], "결과 명단에 강화 칸 (%s · %s)" % [str(ka), str(kb)])
+	lab._report([kr], "점검")
+	_ok(lab.out.get_parsed_text().contains("◆QR") and lab.out.get_parsed_text().contains("◆P"), "결과표에 강화 칸")
+	var kt: String = lab._share_text()
+	var kd := Share.decode(kt)
+	_ok(kd.ok and kd.state.kit_all and kd.state.A.kit == {myth: ["q", "r"]} and kd.state.B.kit == {imm: ["p"]}, "공유 글에 강화 · 스위치")
+	var kwant: Dictionary = lab._state(int(lab.seed_box.value))
+	lab._set_kit_all(false)
+	_ok(lab.side.B.kit.is_empty() and not Kit.immortal, "스위치 끄면 불멸 강화 버림")
+	_ok(lab._share_load(kt) and lab._state(int(lab.seed_box.value)) == kwant and Kit.immortal, "강화 실은 글 불러오기")
+	lab._swap()
+	_ok(lab.side.B.kit == {myth: ["q", "r"]}, "A ↔ B 는 강화도 바꾼다")
 	lab.queue_free()
 	await get_tree().process_frame
 	_ok(RtBattle.int_mul == int0, "나가면 엔진 수치 되돌림")
+	_ok([Kit.immortal, Kit.trans, Kit.kiin, Kit.up_any] == kit0, "나가면 키트 스위치 되돌림")
 	Sfx.music("")
 	await get_tree().create_timer(0.5).timeout
 	print("PASS lab share: round trip / same seed same result / broken text rejected / missing card skipped / version warning / lab scene load-share-restore" if _fail == 0 else "FAIL %d" % _fail)
