@@ -235,7 +235,7 @@ func _check_cooldown() -> void:
 	var secs := 0.0
 	var n_old := 0
 	var secs_old := 0.0
-	for sd in [11, 23, 37]:
+	for sd in [11, 23, 37, 51, 67, 79]:      # 11/28 3판 → 6판 (상대 장료 위진소요진 −1 · 패주 문턱 뒤 3판은 1.9 / 2.0 초로 문턱 5% 경계에서 흔들렸다)
 		var res: Array = _run(a, b, _pol({}), sd)
 		var k: String = res[1]["A:c177"]
 		var last := {}
