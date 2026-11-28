@@ -29,6 +29,9 @@ const ZOOM_IN_RATE := 0.35     # 당길 때 따라가는 속도 (1/초 —— �
 const ZOOM_OUT_RATE := 2.0     # 부대가 범위 밖으로 나가려 할 때 물러서는 속도 (잘리기 전에 따라붙는다)
 const ZOOM_PAN_RATE := 0.8     # 가운데 따라가는 속도
 const ZOOM_FOLLOW := false     # 11/25 사용자: "카메라 안 움직이게" —— 시작 화면(여백을 줄여 키운 배율)에서 고정. true 면 살아 있는 부대 범위를 따라 당기고 물러선다 (1.2n)
+## 11/28 사용자: "근접끼리 저기서 싸우는데 맞어?" —— 남는 세로 공간을 앞뒤 간격으로 늘려(세로 늘림 2.35배) 맞붙은 근접 부대가 화면에서 멀리 떨어져 보였다.
+## 앞뒤로 늘리는 배율의 상한 —— 넘는 공간은 위아래 여백으로 남긴다
+const STRETCH_MAX := 1.35
 const ZOOM_COMMIT_PX := 0.5    # 화면에서 이만큼(px) 달라져야 새 시점으로 확정한다 (바닥 그림을 매 프레임 다시 그리지 않으려고 —— 눈에는 안 보이는 크기)
 var _cam_ready := false
 var _cam_base_sc := 1.0        # 시작 맞춤 배율 (당기기 · 물러서기 한도의 기준)
@@ -264,7 +267,7 @@ func _cam_goal(only_alive: bool, base_sc := 0.0) -> Array:
 	var sc := minf(avail.x / maxf(span.x, 1.0), avail.y / maxf(span.y, 1.0))
 	if base_sc > 0.0:
 		sc = clampf(sc, base_sc / ZOOM_OUT_MAX, base_sc * ZOOM_IN_MAX)
-	var stretch := maxf(1.0, avail.y / maxf(span.y * sc, 1.0))
+	var stretch := clampf(avail.y / maxf(span.y * sc, 1.0), 1.0, STRETCH_MAX)
 	var org := (Vector2(ZOOM_SIDE + side_pad, top) + (avail - Vector2(span.x, span.y * stretch) * sc) * 0.5 - Vector2(plo.x, plo.y * stretch) * sc) / size.max(Vector2.ONE)
 	return [sc, stretch, org, cen]
 
@@ -370,7 +373,7 @@ func _fit_painting() -> void:
 	_base_scale = _scale
 	# Keep figure size and horizontal fit, but use the available vertical stage.
 	# This is presentation framing, not a change to deployment or battle distances.
-	_painting_stretch = available.y / maxf(span.y * _scale, 1.0)
+	_painting_stretch = clampf(available.y / maxf(span.y * _scale, 1.0), 1.0, STRETCH_MAX)
 	lo.y *= _painting_stretch
 	span.y *= _painting_stretch
 	_painting_origin = (Vector2(20.0 + side_pad, top) + (available - span * _scale) * 0.5 - lo * _scale) / size.max(Vector2.ONE)
