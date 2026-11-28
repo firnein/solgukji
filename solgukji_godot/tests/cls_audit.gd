@@ -156,6 +156,7 @@ func _pair() -> void:
 		var extreme := 0
 		var total := 0
 		var worst := []
+		var lens := {"창병 낀 쌍": [0.0, 0], "창병 없는 쌍": [0.0, 0]}      # 11/28 창병 손보기 —— 1:1 전투 길이 (창병 낀 쌍 대 나머지)
 		for ra in TAGS:
 			var row := "%-6s" % ra
 			for cb in TAGS:
@@ -191,6 +192,9 @@ func _pair() -> void:
 						da += x
 						dd += y
 						m += 1
+						var lk := "창병 낀 쌍" if ra == "창병" or cb == "창병" else "창병 없는 쌍"
+						lens[lk][0] += float(res.get("len", 0))
+						lens[lk][1] += 1
 						if ra != cb or not flip:
 							total += 1
 							var ratio := maxf(x, y) / maxf(1.0, minf(x, y))
@@ -200,6 +204,7 @@ func _pair() -> void:
 				row += "  %3.0f%% %5.2f" % [100.0 * w / m, da / maxf(1.0, dd)]
 			print(row)
 		print("피해 5배 넘는 판 %d / %d" % [extreme, total])
+		print("평균 길이 —— " + " · ".join(lens.keys().map(func(x): return "%s %.1f초 (%d판)" % [x, lens[x][0] / maxf(1, lens[x][1]), lens[x][1]])))
 		for s in worst.slice(0, 8): print("   " + s)
 
 
