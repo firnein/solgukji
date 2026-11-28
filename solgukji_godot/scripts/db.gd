@@ -2164,6 +2164,7 @@ const BRANCH_TR := 0.75     # 초월 병력
 const BRANCH_ST := 0.88     # 초월 공격 · 방어
 const BRANCH_KIIN_TR := 0.7
 const BRANCH_KIIN_ST := 0.85
+const BRANCH_REF_TR := 47000.0      # 11/29 초월 · 기인 병력이 따라가는 불멸 원본 병력 (불멸 카드 원본이 병종마다 달라진 뒤에도 고정)
 var _branch_src := {}       # 바꾸기 전 원래 값 (다시 부를 때 그것에서 계산)
 
 func set_branch(tr_mul: float, st_mul: float, ktr := BRANCH_KIIN_TR, kst := BRANCH_KIIN_ST) -> void:
@@ -2185,7 +2186,11 @@ func set_branch(tr_mul: float, st_mul: float, ktr := BRANCH_KIIN_TR, kst := BRAN
 		var src: Dictionary = _branch_src.get(k, {"tr": C[k].tr, "pv": C[k].pv, "atk": C[k].atk, "def": C[k]["def"]})
 		var key: String = g + ":" + str(C[k].tag)
 		var a: Array = avg.get(key, [0.0, 0.0, 0.0, 0.0, 0])
-		a[0] += float(src.tr); a[1] += float(src.pv); a[2] += float(src.atk); a[3] += float(src["def"]); a[4] += 1
+		var btr := float(src.tr)
+		if g == "7":      # 11/29 불멸 원본 병력을 병종마다 갈랐다(창병 52000 ~ 도적) —— 초월 · 기인 몸은 옛 기준(불멸 원본 47000 × 병종 병력 배율)에 그대로 맞춘다
+			var tm7: Dictionary = STAT_ADJ.get(C[k].tag, {}).get("7", {})
+			btr = float(int(roundf(BRANCH_REF_TR * float(tm7.get("tr", 1.0)) / 100.0) * 100)) if tm7.has("tr") else BRANCH_REF_TR
+		a[0] += btr; a[1] += float(src.pv); a[2] += float(src.atk); a[3] += float(src["def"]); a[4] += 1
 		avg[key] = a
 	for k in _branch_src:
 		var s: Dictionary = _branch_src[k]
