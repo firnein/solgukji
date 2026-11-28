@@ -317,7 +317,7 @@ func _check_cells(myths: Array, only: String) -> void:
 			var where := ""
 			var scs := _scenes(k, slot)
 			for si in scs.size():
-				for sd in [5, 17, 29]:
+				for sd in [5, 17, 29, 6]:      # 11/28 씨앗 6 —— 병종 상성을 없애자(docs/상성_제거_1128.md) 허저 호치(고유기로 무너뜨림)가 판 8 에서 40판 14번으로 줄어 세 씨앗에 안 걸렸다
 					var sc: Array = scs[si]
 					var res: Array = _run(sc[0], sc[1], _pol({k: [slot]}), sd, sc[2], sc[3])
 					runs += 1
