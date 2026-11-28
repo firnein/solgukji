@@ -1,21 +1,28 @@
 extends RefCounted
 ## 전투 실험실 공유 글 (11/28 사용자: 실험실을 다른 PC 에서도 · 만든 대결을 주고받게)
 ## 형식: "솔국지실험:" + base64url(gzip(JSON)) —— 메신저에 붙여도 한 줄
-## JSON = {v: 형식 번호, ver: 게임 버전, seed, a/b: {d: [카드 id], f: 진형, t: 작전, m: 사기, e: 장비 0/1}, k: {엔진 수치}, r: 결과(있으면)}
+## JSON = {v: 형식 번호, ver: 게임 버전, seed, a/b: {d: [카드 id], f: 진형, t: 작전, m: 사기, e: 장비 0/1, u: {카드 id: [강화 칸]}(있으면)}, k: {엔진 수치}, ka: 1(불멸 · 초월 · 기인 키트 켬), r: 결과(있으면)}
+## 11/28 키트 강화(u) · 키트 스위치(ka) —— 없으면 강화 없음 · 끔 (옛 글도 그대로 읽힌다). 강화는 전투 정책 policy["kit"] 로 들어간다 (side_dict → Run.policy_for)
 ## 장비 · 자리는 시드와 덱에서 다시 만든다 (Run.bot_equip · DB.auto_place) —— 같은 버전 · 같은 글이면 같은 전투
 
+const Kit := preload("res://scripts/kit.gd")      # 장수 키트 (class_name 없이)
 const PREFIX := "솔국지실험:"
 const FORMAT := 1
 const B64 := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 const FORMS := ["eorin", "hagik", "bongsi", "anwol", "bangwon", "anhaeng", "chuhaeng", "jangsa"]
 
 
-## st = {seed, A: {deck, form, tac, morale, equip}, B: …, knobs: {}, result: {} (없어도 된다)}
+## st = {seed, A: {deck, form, tac, morale, equip, kit: {카드: [칸]} (없어도 된다)}, B: …, knobs: {}, kit_all: bool (없어도 된다), result: {} (없어도 된다)}
 static func encode(st: Dictionary) -> String:
 	var j := {"v": FORMAT, "ver": Changelog.version(), "seed": int(st.seed), "k": st.get("knobs", {})}
 	for cp in ["A", "B"]:
 		var s: Dictionary = st[cp]
 		j[cp.to_lower()] = {"d": s.deck.duplicate(), "f": s.form, "t": s.tac, "m": int(s.morale), "e": 1 if s.equip else 0}
+		var u := clean_kit(s.get("kit", {}), s.deck)
+		if not u.is_empty():
+			j[cp.to_lower()]["u"] = u
+	if bool(st.get("kit_all", false)):
+		j["ka"] = 1
 	var r: Dictionary = st.get("result", {})
 	if not r.is_empty():
 		j["r"] = r
@@ -54,7 +61,7 @@ static func decode(text: String) -> Dictionary:
 	var ver := str(j.get("ver", "?"))
 	if ver != Changelog.version():
 		out.warn.append("만든 버전 v%s · 지금 v%s —— 결과가 다를 수 있다" % [ver, Changelog.version()])
-	var st := {"seed": clampi(int(j.get("seed", 1)), 0, 999999), "knobs": j.get("k", {}) if j.get("k") is Dictionary else {}}
+	var st := {"seed": clampi(int(j.get("seed", 1)), 0, 999999), "knobs": j.get("k", {}) if j.get("k") is Dictionary else {}, "kit_all": int(j.get("ka", 0)) != 0}
 	for cp in ["A", "B"]:
 		var s: Dictionary = j[cp.to_lower()]
 		var deck := []
@@ -67,7 +74,7 @@ static func decode(text: String) -> Dictionary:
 		var form := str(s.get("f", "eorin"))
 		var tac := str(s.get("t", ""))
 		st[cp] = {"deck": deck, "form": form if form in FORMS else "eorin", "tac": tac if Run.TACS.has(tac) else "균형",
-			"morale": clampi(int(s.get("m", 100)), 10, 150), "equip": int(s.get("e", 1)) != 0}
+			"morale": clampi(int(s.get("m", 100)), 10, 150), "equip": int(s.get("e", 1)) != 0, "kit": clean_kit(s.get("u", {}), deck)}
 	if j.get("r") is Dictionary:
 		st["result"] = j.r
 	out.state = st
@@ -86,7 +93,24 @@ static func battle(st: Dictionary, sd: int) -> Dictionary:
 static func side_dict(s: Dictionary, r: RandomNumberGenerator) -> Dictionary:
 	var cards := DB.auto_place(s.deck, s.form)
 	return {"cards": cards, "form": s.form, "morale": s.morale, "tac": s.tac,
-		"equip": Run.bot_equip(cards, p_idx(s.deck), r) if s.equip else []}
+		"equip": Run.bot_equip(cards, p_idx(s.deck), r) if s.equip else [], "kit": clean_kit(s.get("kit", {}), s.deck)}
+
+
+## 강화 상태 모양만 거른다 —— 덱에 있는 카드 · 알려진 칸(q w e r p) · 장수당 Kit.MAX_UP 칸. 강화할 수 있는 장수인지는 전투(Battle._setup → Kit.norm)가 그때 스위치로 가린다
+static func clean_kit(kit, deck: Array) -> Dictionary:
+	var out := {}
+	if not (kit is Dictionary):
+		return out
+	for k in kit:
+		if not deck.has(str(k)) or not (kit[k] is Array):
+			continue
+		var have := []
+		for x in kit[k]:
+			if Kit.SLOTS.has(str(x)) and not have.has(str(x)) and have.size() < Kit.MAX_UP:
+				have.append(str(x))
+		if not have.is_empty():
+			out[str(k)] = have
+	return out
 
 
 ## 장비 등급 —— 덱의 가장 높은 등급에 맞는 시점(페이즈 번호)의 보급표로 끼운다
