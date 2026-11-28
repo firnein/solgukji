@@ -27,7 +27,8 @@ static var turn_mul := 3.0
 static var pace := BASE_PACE / 3.0
 var _sg = null             # 11/19 장수 개성 (sig_rt.gd) —— 실시간 엔진이 개성 키가 있는 판에만 만든다
 static var sig_enabled := true
-static var atk_up := 1.6   # 11/19 사용자: 전체 공격력을 올려 판 길이를 줄인다 —— 직접 피해(평타 · 기술 · 고유기)에만 곱한다. 11/28 1.25 → 1.6 (×1.28, 사용자 "딜이 전반적으로 다 강해져야할듯" —— 병력이 많이 남은 채 패주하던 판을 병력으로 결판. docs/사기_피해_조정_1128.md)
+static var atk_up := 2.125   # 11/19 사용자: 전체 공격력을 올려 판 길이를 줄인다 —— 직접 피해(평타 · 기술 · 고유기)에만 곱한다. 11/28 1.25 → 1.6 (×1.28) → 2.125 (×1.7, 사용자 "체력이 7만인데 서로 백딜씩 언제 죽여")
+static var dot_up := 1.7     # 11/28 지속 피해(화상 · 출혈 · 불길 폭발)도 직접 피해와 같은 폭으로 (사용자 "지속피해도 올리고")
 ## 11/22 사용자 "전투가 너무 빨리 끝난다" (불멸 · 신화 판 30초 이상) —— 판의 평균 등급(tier_avg)으로 고르는 직접 피해 배율. 표 사이는 잇고, 표 아래 등급은 1.
 ## 한 판의 모든 부대에 같은 값이라 카드 사이 β 는 그대로다 (tests/battle_len 으로 잰다)
 static var len_dmg := {4: 0.75, 5: 0.5, 6: 0.55, 7: 0.4, 8: 0.45}      # 고급(3) 은 1 그대로. 측정 · 전후 수치는 tests/battle_len 머리말
@@ -1989,7 +1990,7 @@ func cleanse(u: Unit) -> bool:
 
 ## 지속 피해(화상 · 출혈) 한 틱 —— 병력을 깎고, 실제로 깎인 만큼(남은 병력 한도)을 건 장수의 준 피해(dmg · dot)와 맞은 쪽의 받은 피해(taken)에 적는다
 func _dot_hit(u: Unit, s: Dictionary, amt: float) -> void:
-	amt *= _len_k      # 11/22 판 길이 배율 —— 직접 피해와 같이 (시간축만 늘인다)
+	amt *= _len_k * dot_up      # 11/22 판 길이 배율 —— 직접 피해와 같이 (시간축만 늘인다)
 	var sh_to: Array = _kiin_share(u, amt)      # 11/10 단복 서서 —— 지속 피해도 일부를 가까운 아군이 나눠 받는다
 	if not sh_to.is_empty():
 		amt -= float(sh_to[0].amt) * sh_to.size()
@@ -2026,13 +2027,13 @@ func tick_status(frac := 1.0, final := true) -> void:
 					if s.get("sp", 0.0) > 0 and rng.randf() < 1.0 - pow(1.0 - float(s.sp), frac):
 						spreads.append([u, s])
 					if final:
-						L("st", "%s 불길에 휩싸인다 — 병력 %s 손실" % [ga(nm(u)), num(s.val * _len_k)], {"fx": "tick", "f": u.key, "st": "burn", "n": s.val * _len_k})      # 11/27 실제로 깎이는 몫(_dot_hit 의 _len_k)과 같게 —— 화면 숫자가 병력 손실보다 2배 넘게 컸다
+						L("st", "%s 불길에 휩싸인다 — 병력 %s 손실" % [ga(nm(u)), num(s.val * _len_k * dot_up)], {"fx": "tick", "f": u.key, "st": "burn", "n": s.val * _len_k * dot_up})      # 11/27 실제로 깎이는 몫(_dot_hit 의 _len_k)과 같게 —— 화면 숫자가 병력 손실보다 2배 넘게 컸다
 				"flood":
 					pass       # 둔화 —— 피해 없이 느려지기만 한다 (eff 의 _flood_slow)
 				"bleed":
 					_dot_hit(u, s, s.val * frac)
 					if final:
-						L("st", "%s의 상처가 벌어진다 — 병력 %s 손실" % [nm(u), num(s.val * _len_k)], {"fx": "tick", "f": u.key, "st": "bleed", "n": s.val * _len_k})
+						L("st", "%s의 상처가 벌어진다 — 병력 %s 손실" % [nm(u), num(s.val * _len_k * dot_up)], {"fx": "tick", "f": u.key, "st": "bleed", "n": s.val * _len_k * dot_up})
 				"plague":
 					morale_loss(u, s.val * frac, null)      # (등급 저항은 걸 때 inflict 가 이미 입혔다)
 					if final:
