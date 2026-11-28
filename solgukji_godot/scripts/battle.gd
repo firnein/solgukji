@@ -1341,6 +1341,8 @@ static func num(v: float) -> String:
 # ───────── 타격 ─────────
 
 func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0) -> void:
+	var pre := _mu_pre      # 11/28 실시간 엔진이 넘긴 자리 배율 (창벽 · 창병끼리) —— 합성 배율(_matchup)에 넣는다
+	_mu_pre = 1.0
 	if d.caps.has("도적") and d.c.tag == "도적" and rng.randf() < 0.45:
 		L("mo", "%s 몸을 틀어 흘려냈다" % ga(nm(d)), {"fx": "dodge", "a": a.key, "f": d.key})
 		return
@@ -1356,8 +1358,7 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	var dmg := A * (A / (A + Dv)) * m_mul(a) * rnd(0.9, 1.1) * mult * cm * op * (1.0 - mv(d, "dr")) * _amp_once(a)
 	var shf := 0.0
 	if shield_enabled:
-		shf = _shield(d, dmg_kind(a))
-		dmg *= 1.0 - shf      # 11/8 갑옷 · 결계 —— 피해 종류는 때리는 장수의 병종 (평타 · 기술 · 고유기 · 잔기술 · 반격 모두 여기로 온다)
+		shf = _shield(d, dmg_kind(a))      # 11/8 갑옷 · 결계 —— 피해 종류는 때리는 장수의 병종 (평타 · 기술 · 고유기 · 잔기술 · 반격 모두 여기로 온다). 11/28 곱하기는 _matchup 에서
 	if d.troops / d.max <= 0.5:
 		dmg *= 1.0 + mv(a, "int_low")          # 기책 —— 병력 절반 아래인 적에게
 	if a.in_skill:
@@ -1373,7 +1374,8 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	var sm := _scheme_mul(a, d)
 	if _phalanx(d):
 		dmg *= 1.0 - float(DB.PSV.guard.dr)        # 방진 —— 받는 물리 피해 감소
-	dmg *= fm * wm * tm * sm * (DB.cls_mul(a.c.tag, d.c.tag, a.c.tier) if counter_enabled else 1.0)
+	dmg *= fm * wm * tm * sm
+	dmg *= _matchup(a, d, shf, pre)      # 11/28 상대 병종 · 자리 때문에 생기는 배율을 한데 모아 MU_LO ~ MU_HI 로 묶는다
 	dmg *= _role_mul(a, d, true)
 	var mu := _kiin_matchup(a, d)      # 교변 장합 —— 상성이 불리한 공격은 아군이 덜 받는다
 	dmg *= mu
@@ -1559,7 +1561,44 @@ func _role_mul(a: Unit, d: Unit, phys: bool) -> float:
 		g = ROLE.int_guard
 	if a.c.tag == "기병":
 		g *= ROLE.horse_all
-	return _role_tag(a, d, phys) * g * class_tune("dmg", a.c.tag, a.c.tier) * class_tune("taken", d.c.tag, d.c.tier) * _engage_mul(a, d)      # 11/6 #15 책략 전용 배율(INT_LOW · strat_int …)은 쓰지 않는다 —— 피해 경로가 하나. 11/8 병종 배율
+	return _role_tag(a, d, phys) * g * class_tune("dmg", a.c.tag, a.c.tier)      # 11/6 #15 책략 전용 배율(INT_LOW · strat_int …)은 쓰지 않는다 —— 피해 경로가 하나. 11/8 병종 배율. 11/28 받는 쪽 병종 배율(taken) · 맞붙음 상성은 _matchup 으로
+
+
+## 11/28 사용자: "병종 상성을 없애고 일부 특기로 대처 · −85% 같은 극단은 없어야" (docs/상성_제거_1128.md)
+## 한 타격에서 상대 병종 · 자리 때문에 생기는 배율 —— 갑옷 · 결계(깎기 반영) × 병종 상성표(꺼짐) × 받는 쪽 병종 배율(taken) × 맞붙음 상성(_engage_mul)
+##   × 실시간 엔진 자리 배율(pre: 창벽 · 창병끼리) × 상성 특기(_counter_trait) —— 적에게 친 타격만 MU_LO ~ MU_HI 로 묶는다
+const MU_LO := 0.5
+const MU_HI := 1.6
+static var mu_clamp_on := true       # 점검(tests/cls_audit --old)만 끈다
+static var counter_trait_on := true  # 상성 특기 —— 점검만 끈다
+static var mu_probe_on := false      # 점검 —— 합성 배율(묶기 전) 분포를 mu_probe 에 센다
+static var mu_probe := {}
+var _mu_pre := 1.0
+
+
+func _matchup(a: Unit, d: Unit, shf: float, pre: float) -> float:
+	var mu := (1.0 - shf) * pre * (DB.cls_mul(a.c.tag, d.c.tag, a.c.tier) if counter_enabled else 1.0)
+	if tag_roles:
+		mu *= class_tune("taken", d.c.tag, d.c.tier) * _engage_mul(a, d)
+	if a.camp == d.camp:
+		return mu
+	mu *= 1.0 + _counter_trait(a, d)
+	if mu_probe_on:
+		var b := "<0.5" if mu < 0.5 else (">1.6" if mu > 1.6 else "%.1f~" % (floorf(mu * 10.0) / 10.0))
+		mu_probe[b] = int(mu_probe.get(b, 0)) + 1
+	return clampf(mu, MU_LO, MU_HI) if mu_clamp_on else mu
+
+
+## 11/28 상성 특기 —— 상대 병종에 맞는 키(vs_cav 기병 · vs_bow 궁병 · vs_spear 창병 · vs_int 책략계)의 값만큼 주는 피해 + (passives.json counter)
+func _counter_trait(a: Unit, d: Unit) -> float:
+	if not counter_trait_on:
+		return 0.0
+	match d.c.tag:
+		"기병": return mv(a, "vs_cav")
+		"궁병": return mv(a, "vs_bow")
+		"창병": return mv(a, "vs_spear")
+		"책사", "모사", "유생": return mv(a, "vs_int")
+	return 0.0
 
 
 ## 11/8 맞붙음 상성 —— 실제 자리에서 생기는 상성 (묶인 원거리 · 창병 정면의 도적 · 묶이지 않은 후열을 노리는 도적). 자리가 없는 턴제 엔진은 1, 실시간 엔진(RtBattle)이 덮어쓴다
@@ -3155,7 +3194,7 @@ func _kiin_matchup(a: Unit, d: Unit) -> float:
 		return 1.0
 	if _kv(d.camp, "matchup_dr") == null:
 		return 1.0
-	if DB.cls_mul(a.c.tag, d.c.tag, a.c.tier) > 1.0 or _engage_mul(a, d) > 1.0:
+	if DB.cls_mul(a.c.tag, d.c.tag, a.c.tier) > 1.0 or _engage_mul(a, d) > 1.0 or _counter_trait(a, d) > 0.0:      # 11/28 상성표가 꺼져 맞붙음 불리 · 상성 특기로 판정
 		return 1.0 - DB.KIIN_MATCHUP_DR
 	return 1.0
 

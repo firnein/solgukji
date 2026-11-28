@@ -2487,7 +2487,7 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 		m *= far_mul if far else near_mul
 		if a.c.tag == "기병" and a.ran >= CHARGE_RUN * (1.0 - minf(0.7, mv(a, "charge_run"))) and not far and not a.countering and not (water_enabled and has_st(a, "flood")):     # 수몰된 기병은 돌격을 못 한다 (11/8 수공 제어 전담)
 			if d.c.tag == "창병" and _front(d, a):      # 11/8 창병 정면은 돌격을 막는다 (창벽)
-				m *= engage_v("brace", 1.0)
+				_mu_pre *= engage_v("brace", 1.0)      # 11/28 합성 배율(Battle._matchup)로 —— 묶기 범위 안에서
 				painted_charge = "brace"
 			else:
 				m *= cav_charge * (1.0 + mv(a, "charge_amp"))
@@ -2514,7 +2514,7 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 			m *= fs
 			stats["first_strikes"] = stats.get("first_strikes", 0) + 1
 	if a.c.tag == "창병" and d.c.tag == "창병" and a.camp != d.camp:      # 11/14 창병끼리 —— 창병 갑옷 · 방어 이점이 서로 상쇄돼 판이 늘어진다 (거울전 53초 → 35초 안팎)
-		m *= engage_v("spear_mirror", 1.0)
+		_mu_pre *= engage_v("spear_mirror", 1.0)      # 11/28 합성 배율(Battle._matchup)로
 	if not a.countering:
 		a.ran = 0.0
 	if tac != null:
