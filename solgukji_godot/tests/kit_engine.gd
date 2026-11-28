@@ -24,6 +24,8 @@ func ok(cond: bool, what: String) -> void:
 
 func _ready() -> void:
 	PlayLog.enabled = false
+	DB.general_traits_on = true      # 11/29 일반 특기 시스템은 꺼졌다 (DB.GENERAL_TRAITS_ON) —— 이 점검은 키트 켬/끔 비교라 일반 특기가 있는 옛 세계에서 잰다
+	DB._psv_cache.clear()
 	get_tree().create_timer(3000.0).timeout.connect(func(): get_tree().quit(1))
 	var a := {}
 	for s in OS.get_cmdline_user_args():
