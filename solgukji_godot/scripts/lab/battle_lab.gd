@@ -14,7 +14,7 @@ extends Control
 ##   ③ 돌리기 · 결과: 판 수 바로 고르기 · 시뮬(멈춤) · 관전 · 같은 시드로 다시 · A↔B · 기준 고정(A/B 비교) · 결과표(강화 · 남은 병력 · 막힘 · 패주) · 표 복사(탭 구분)
 ##   ④ 오른쪽 = 실제 게임 전투 화면 (BattleView)
 ## 11/29 사용자 "강화시 효과도 적어줘 · 마우스 안 올려도 그냥 보여줘" —— 키트 장수 줄 아래에 Q~P 강화 효과를 늘 적는다 (강화한 칸 ◆ 강조 · 줄을 누르면 그 칸을 강화/풀기),
-##   이름을 눌러 고른 줄은 기술 · 하는 일 · 강화 효과를 다 펼친다. 덱 머리의 「강화 효과」로 접는다. 결과표 강화 칸도 「◆Q 연참 · R 수엄칠군」(글에 마우스 = 효과)
+##   이름을 눌러 고른 줄은 기술 · 하는 일 · 강화 효과를 다 펼친다. 줄 머리 ▾/▸ 로 장수마다, 덱 머리 「모두 접기 / 모두 펼치기」로 한 번에 접는다 (기본 펼침 · 장수별 기억). 결과표 강화 칸도 「◆Q 연참 · R 수엄칠군」(글에 마우스 = 효과)
 ## 11/29 사용자 "작전은 없으니 삭제" —— 작전 고르기 · 「덱에 맞는 작전」 · 결과표 작전 표시를 뺐다. 전투에는 게임과 같은 「균형」(Share.TAC)
 ## 11/29 사용자 "편성도구 훨씬 다양한 프리셋" —— 「편성 도구 · 프리셋」 창(분류 탭): 병종 몰빵 · 등급 대결 · 세력 · 인연 · 역할 · 상성 · 온라인 기록(최근 실제 덱) · 혼합 · 저장
 ##   (scripts/lab/battle_lab_presets.gd). 넣을 곳 A / B / 양쪽을 고른다. 저장은 user://battle_lab_presets.json (이 PC 실험실 전용)
@@ -91,7 +91,7 @@ var _cur := {}           # 지금 결과 요약 {title, wr, turns, la, lb, n}
 var _base := {}          # 기준으로 고정한 결과 요약 —— 다음 결과와 견준다
 var _base_lbl: Label
 var _plain := ""         # 결과표 (탭 구분 글) —— 「결과 복사」
-var _kit_show := true    # 덱 줄 아래 강화 효과 (기본 펼침)
+var _folded := {}        # 11/29 사용자 "접기 펼치기는 해줘라" —— 강화 효과를 접은 장수 {"A:카드": true}. 기본 펼침, 덱을 다시 그려도 실험실 안에서는 남는다
 # 편성 도구 · 프리셋 창
 var _tools: Control
 var _tools_tabs: TabContainer
@@ -239,7 +239,7 @@ func _exit_tree() -> void:
 
 
 ## 점검용 —— --gauto=watch|sim --preset=0(온라인)|1~5(혼합) --games=판 --gshare=공유 글 --gshot=경로 --after=초 --gpos=x,y
-##   --gdeck=A:카드,카드;B:카드 --gtools=탭 번호(편성 도구 창을 그 탭으로 연다) --gsel=A0(그 줄을 고른다 —— 키트 상세) --gkitall(불멸 · 초월 · 기인 강화 칸 열기) --gup=A0:qr(그 줄 강화)
+##   --gdeck=A:카드,카드;B:카드 --gtools=탭 번호(편성 도구 창을 그 탭으로 연다) --gfold=A1,B0(그 줄 강화 효과 접기) --gsel=A0(그 줄을 고른다 —— 키트 상세) --gkitall(불멸 · 초월 · 기인 강화 칸 열기) --gup=A0:qr(그 줄 강화)
 func _dev_args() -> void:
 	var a := {}
 	for x in OS.get_cmdline_user_args():
@@ -269,6 +269,10 @@ func _dev_args() -> void:
 		if side.has(gcp) and gi < side[gcp].deck.size() and gp.size() == 2:
 			for ch in gp[1]:
 				_toggle_kit(gcp, side[gcp].deck[gi], ch, true)
+	if a.has("gfold"):      # A1,B0 —— 그 줄 강화 효과 접기
+		for f in str(a.gfold).split(","):
+			if side.has(f.left(1)) and int(f.substr(1)) < side[f.left(1)].deck.size():
+				_toggle_fold(f.left(1), side[f.left(1)].deck[int(f.substr(1))])
 	if a.has("gsel"):
 		var gs := str(a.gsel)
 		if side.has(gs.left(1)):
@@ -717,6 +721,8 @@ func _side_box(cp: String) -> Control:
 	tb.add_theme_font_size_override("font_size", 12)
 	tb.tooltip_text = "후보 두 번 누르기 · Enter · 최근 장수를 이 덱에 넣는다"
 	tb.pressed.connect(func(): _set_target(cp))
+	hr.add_child(_btn("모두 접기 ▸", func(): _fold_all(cp, true), 12, "이 덱 키트 장수의 Q~P 강화 효과를 모두 접는다 (줄 머리 ▸ 로 하나씩 편다)"))
+	hr.add_child(_btn("모두 펼치기 ▾", func(): _fold_all(cp, false), 12, "이 덱 키트 장수의 Q~P 강화 효과를 모두 편다"))
 	s["target_btn"] = tb
 	hr.add_child(tb)
 	v.add_child(hr)
@@ -733,15 +739,6 @@ func _side_box(cp: String) -> Control:
 	br.add_child(_btn("1장만", func(): side[cp].deck = side[cp].deck.slice(0, 1); side[cp].sel = -1; _fill_deck(cp), 12, "맨 앞 장수만 남긴다"))
 	br.add_child(_btn("비우기", func(): side[cp].deck.clear(); side[cp].sel = -1; _fill_deck(cp), 12))
 	br.add_child(_btn("강화 지우기", func(): side[cp].kit = {}; _fill_deck(cp), 12))
-	var ks := Button.new()
-	ks.toggle_mode = true
-	ks.button_pressed = _kit_show
-	ks.text = "강화 효과 ▾" if _kit_show else "강화 효과 ▸"
-	ks.add_theme_font_size_override("font_size", 12)
-	ks.tooltip_text = "키트 장수 줄 아래의 Q~P 강화 효과를 접고 편다 (양쪽 같이)"
-	ks.toggled.connect(func(on): _set_kit_show(on))
-	s["kit_show_btn"] = ks
-	br.add_child(ks)
 	v.add_child(br)
 	# 진형 · 사기 · 장비
 	var r1 := HBoxContainer.new()
@@ -855,6 +852,18 @@ func _deck_row(cp: String, i: int, k: String) -> Control:
 	for st in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
 		nb.add_theme_color_override(st, DB.tier_color(k))
 	nb.pressed.connect(func(): _select_slot.call_deferred(cp, i))
+	var folded := _is_folded(cp, k)
+	if Kit.on(k):      # 줄 머리 ▾ / ▸ —— 이 장수의 강화 효과 묶음 접기 · 펴기
+		var fb := _btn("▸" if folded else "▾", func(): _toggle_fold.call_deferred(cp, k), 12, "이 장수의 Q~P 강화 효과를 %s" % ("편다" if folded else "접는다"))
+		fb.custom_minimum_size = Vector2(24, 30)
+		fb.flat = true
+		fb.add_theme_font_size_override("font_size", 16)
+		fb.add_theme_color_override("font_color", COL_A)
+		row.add_child(fb)
+	else:
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(24, 30)
+		row.add_child(gap)
 	row.add_child(nb)
 	row.add_child(_lbl(str(c.tag), 11, COL_DIM))
 	if Kit.on(k):
@@ -897,7 +906,7 @@ func _deck_row(cp: String, i: int, k: String) -> Control:
 	var x := _btn("✕", func(): _remove_at.call_deferred(cp, i), 12, "덱에서 뺀다")
 	x.custom_minimum_size = Vector2(28, 30)
 	row.add_child(x)
-	if not Kit.on(k) or not _kit_show:
+	if not Kit.on(k) or folded:
 		return row
 	var wrap := VBoxContainer.new()
 	wrap.add_theme_constant_override("separation", 1)
@@ -968,13 +977,28 @@ func _kit_block(cp: String, i: int, k: String) -> Control:
 	return m
 
 
-func _set_kit_show(on: bool) -> void:
-	_kit_show = on
-	for cp in ["A", "B"]:
-		var b: Button = side[cp].kit_show_btn
-		b.set_pressed_no_signal(on)
-		b.text = "강화 효과 ▾" if on else "강화 효과 ▸"
-		_fill_deck(cp)
+func _is_folded(cp: String, k: String) -> bool:
+	return _folded.has(cp + ":" + k)
+
+
+func _toggle_fold(cp: String, k: String) -> void:
+	if _is_folded(cp, k):
+		_folded.erase(cp + ":" + k)
+	else:
+		_folded[cp + ":" + k] = true
+	_fill_deck(cp)
+
+
+## 그 덱 키트 장수 모두 접기 / 펴기
+func _fold_all(cp: String, fold: bool) -> void:
+	for k in side[cp].deck:
+		if not Kit.on(k):
+			continue
+		if fold:
+			_folded[cp + ":" + k] = true
+		else:
+			_folded.erase(cp + ":" + k)
+	_fill_deck(cp)
 
 
 ## 결과표 강화 칸 —— ["q", "r"] → 「◆Q 연참 · R 수엄칠군」 (칸마다 [hint] = 기술 · 강화 효과). 돌려주는 값 [bbcode, 글]
