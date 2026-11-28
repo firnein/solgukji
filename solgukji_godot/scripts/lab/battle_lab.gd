@@ -3,17 +3,25 @@ extends Control
 ## 실행: tools/전투실험실.bat  (또는 godot --path solgukji_godot res://scenes/battle_lab.tscn)
 ## 11/28 사용자: 다른 PC 에서도 —— 배포판(EXE · APK) 제목 화면 아래 줄 「전투 실험실」로 들어오고 「← 제목으로」로 나간다.
 ##   tests/ 는 내보내기에서 빠지므로 scripts/lab · scenes/battle_lab.tscn · data/battle_lab_online.json 으로 옮겼다.
-##   나갈 때 창 크기 · 늘이기 · 화면 방향과 엔진 수치(KNOBS · 켜고 끄기)를 들어올 때 값으로 되돌린다 —— 게임에 새지 않게.
-##   공유 글(scripts/lab/lab_share.gd): 「공유 글 복사」 · 「불러오기」 —— 양쪽 덱 · 진형 · 작전 · 사기 · 장비 · 시드 · 엔진 수치
-##   왼쪽 두 열 = 아군(A) · 적군(B) 덱 —— 카드 목록을 두 번 누르면 덱에 넣고, 덱에서 두 번 누르면 뺀다 (9장까지)
-##   진형 · 작전 · 사기 · 장비(봇처럼 끼우기) 를 고른다. '무작위' 는 그 등급 9장
-##   기본은 온라인 기록의 비슷한 PV 편성. 혼합 예시와 등급별 인원 입력, 선택 칸 교체로 변형한다.
-##   가운데 = 시드 · 판 수 · 관전 / 시뮬 / 양쪽 바꾸기 · 엔진 수치(점검용 static) · 결과
-##   오른쪽 = 실제 게임 전투 화면 (BattleView) —— 직접 지휘 버튼으로 고유기 · 군령도 써 볼 수 있다
+##   나갈 때 창 크기 · 늘이기 · 화면 방향과 엔진 수치(KNOBS · 켜고 끄기) · 키트 스위치를 들어올 때 값으로 되돌린다 —— 게임에 새지 않게.
+##   공유 글(scripts/lab/lab_share.gd): 「공유 글 복사」 · 「불러오기」 —— 양쪽 덱 · 진형 · 작전 · 사기 · 장비 · 키트 강화 · 키트 스위치 · 시드 · 엔진 수치
+## 11/28 사용자: "1920×1080 기본 · 신화 스킬 강화도 테스트 · 너무 테스트하기 어려움" —— 화면을 새로 짰다
+##   논리 화면 1920×1080 (늘이기 canvas_items). PC 창은 1920×1080, 작업 영역이 작으면 게임처럼 92% 안으로 16:9 를 지켜 줄인다
+##   ① 장수 고르기 (왼쪽): 등급 · 병종 · 키트 장수 거르기, 이름 찾기 (Enter = 맨 위 장수를 넣을 쪽에), 여러 명 골라 한 번에 넣기, 최근 쓴 장수,
+##      빠른 구성(1:1 · 1:3 … 덱 앞에서부터 남김 · 거울전), 편성 도구 접기(온라인 기록 · 혼합 예시 · 등급별 인원 · 무작위)
+##   ② 덱 (A 위 · B 아래): 줄마다 Q W E R P 강화 칸(장수당 최대 2칸, 신화만 —— 「불멸 · 초월 · 기인 키트 켜기」를 켜면 그 등급도), ▲ 순서 · ✕ 빼기,
+##      이름을 누르면 선택 → 「선택 칸 교체」. 진형 · 작전 · 사기 · 장비
+##   ③ 돌리기 · 결과: 판 수 바로 고르기 · 시뮬(멈춤) · 관전 · 같은 시드로 다시 · A↔B · 기준 고정(A/B 비교) · 결과표(강화 · 남은 병력 · 막힘 · 패주) · 표 복사(탭 구분)
+##   ④ 오른쪽 = 실제 게임 전투 화면 (BattleView)
+##   강화는 전투 정책 policy["kit"] = {"A": {카드: [칸 …]}, "B": …} 로 들어간다 (Share.side_dict 가 쪽 사전에 "kit" 를 싣고 Run.policy_for 가 옮긴다)
 
 const FORMS := ["eorin", "hagik", "bongsi", "anwol", "bangwon", "anhaeng", "chuhaeng", "jangsa"]
 const Decks := preload("res://scripts/lab/battle_lab_decks.gd")
 const Share := preload("res://scripts/lab/lab_share.gd")
+const Kit := preload("res://scripts/kit.gd")      # 장수 키트 (class_name 없이)
+const BASE := Vector2i(1920, 1080)
+const RECENT_FILE := "user://battle_lab_recent.json"
+const RECENT_MAX := 16
 const TOGGLES := [["병종 역할", "tag_roles"], ["고유기", "ults_enabled"], ["인연 합동", "inyeon_enabled"], ["특기", "passives_enabled"], ["위세", "aura_enabled"]]
 const KNOBS := [      # [이름, 객체, 속성, 최소, 최대, 칸]
 	["책략 배율 int_mul", "RtBattle", "int_mul", 0.1, 3.0, 0.05],
@@ -26,8 +34,15 @@ const KNOBS := [      # [이름, 객체, 속성, 최소, 최대, 칸]
 	["책략 병력 피해 int_troop", "Battle", "int_troop", 0.5, 3.0, 0.05],
 	["인연 합동 상한 배수", "Battle", "inyeon_cap_mul", 0.5, 5.0, 0.1],
 ]
+const QUICK := [[1, 1], [1, 2], [1, 3], [1, 5], [3, 3]]
+const GAMES := [1, 10, 20, 50, 100]
+const COL_A := Color("#d8b56a")
+const COL_B := Color("#e07a6a")
+const COL_DIM := Color("#8b93a6")
+const COL_OK := Color("#a4d9c4")
+const COL_WARN := Color("#e9bb7a")
 
-var side := {}           # "A" / "B" -> {deck: Array, list: ItemList, deck_list: ItemList, form, tac, morale, equip, tier, tag, foe}
+var side := {}           # "A" / "B" -> {deck, kit: {카드: [칸]}, form, tac, morale, equip, sel, list(= 공용 후보 목록), deck_list(줄 상자), …}
 var view: BattleView
 var _style_btn: OptionButton
 var out: RichTextLabel
@@ -35,6 +50,7 @@ var seed_box: SpinBox
 var seed_rand: CheckBox
 var games_box: SpinBox
 var _busy := false
+var _cancel := false
 var _knob_def := {}
 var _online := {}
 var _online_folder := Decks.ONLINE_DIR
@@ -44,55 +60,73 @@ var _online_status: Label
 var _pair_status: Label
 var _knob_box := {}      # 수치 이름 -> SpinBox / CheckBox (공유 글을 불러오면 칸도 맞춘다)
 var _win0 := {}          # 들어올 때 창 상태 —— 나갈 때 되돌린다
+var _kit0 := {}          # 들어올 때 키트 점검용 static —— 나갈 때 되돌린다
+var _kit_all := false    # 「불멸 · 초월 · 기인 키트 켜기」
+var _kit_all_box: CheckBox
 var _paste: LineEdit
 var _expect := {}        # 불러온 공유 글의 결과 —— 같은 설정으로 관전하면 맞춰 본다
 var _expect_sig := ""
 var _watch_sig := ""
 var _last := {}          # 마지막 관전 결과 {sig, r}
+# 장수 고르기 (양쪽이 같이 쓴다)
+var _flt := {"tier": 0, "tag": "", "foe": true}
+var _search: LineEdit
+var _picker: ItemList
+var _target := "A"       # 두 번 누르기 · Enter · 최근 장수를 넣을 쪽
+var _target_lbl: Label
+var _recent: Array = []
+var _recent_box: HFlowContainer
+var _sim_btn: Button
+var _again_btn: Button
+var _last_action := ""   # "sim" / "watch" —— 「같은 시드로 다시」
+var _last_seed := 1
+var _cur := {}           # 지금 결과 요약 {title, wr, turns, la, lb, n}
+var _base := {}          # 기준으로 고정한 결과 요약 —— 다음 결과와 견준다
+var _base_lbl: Label
+var _plain := ""         # 결과표 (탭 구분 글) —— 「결과 복사」
 
 
 func _ready() -> void:
-	var win := get_window()
-	_win0 = {"mode": win.content_scale_mode, "size": win.size, "pos": win.position, "cs": win.content_scale_size,
-		"aspect": win.content_scale_aspect, "wmode": win.mode, "orient": DisplayServer.screen_get_orientation()}
-	if OS.has_feature("mobile"):      # 휴대폰 —— 가로로 돌리고 넓은 논리 화면을 줄여 담는다
-		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
-		win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-		win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
-		win.content_scale_size = Vector2i(1700, 1000)
-	else:
-		win.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
-		if win.mode == Window.MODE_WINDOWED:
-			var scr := DisplayServer.screen_get_usable_rect(win.current_screen).size
-			win.size = Vector2i(mini(1700, scr.x - 20), mini(1000, scr.y - 60)) if scr.x > 800 else Vector2i(1700, 1000)
-			win.move_to_center()
+	_fit_window()
+	_kit0 = {"immortal": Kit.immortal, "trans": Kit.trans, "kiin": Kit.kiin, "up_any": Kit.up_any}
 	theme = UI.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color("#0d111b")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	var top := VBoxContainer.new()
+	top.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	top.offset_left = 8
+	top.offset_top = 6
+	top.offset_right = -8
+	top.offset_bottom = -8
+	top.add_theme_constant_override("separation", 6)
+	add_child(top)
+	for cp in ["A", "B"]:
+		side[cp] = {"deck": [], "kit": {}, "form": "eorin", "tac": "균형", "morale": 100, "equip": true, "sel": -1}
+	top.add_child(_top_bar())
 	var root := HBoxContainer.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 8
-	root.offset_top = 8
-	root.offset_right = -8
-	root.offset_bottom = -8
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override("separation", 8)
-	add_child(root)
-	root.add_child(_side_col("A", "아군 (A)"))
-	root.add_child(_side_col("B", "적군 (B)"))
-	root.add_child(_mid_col())
+	top.add_child(root)
+	root.add_child(_picker_col())
+	root.add_child(_decks_col())
+	root.add_child(_run_col())
+	for cp in ["A", "B"]:
+		side[cp].list = _picker      # 후보 목록은 양쪽 공용
+	_set_target("A")
 	var vp := PanelContainer.new()
-	vp.custom_minimum_size = Vector2(430, 0)
+	vp.custom_minimum_size = Vector2(440, 0)
 	root.add_child(vp)
 	view = BattleView.new()
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vp.add_child(view)
-	view.ended.connect(func(res, _inp): _report([res], "관전 결과"); _watched(res))
+	view.ended.connect(func(res, _inp): _report([res], "관전 결과 · 시드 %d" % _last_seed); _watched(res))
+	_load_recent()
 	await get_tree().process_frame
-	Settings.load_cfg()      # 11/6 사용자: 실험실에서 전투 설정(화풍 · 품질)을 바꿀 수 없다 —— 게임 설정을 읽고 가운데 열에서 바꾼다
-	# 11/11 사용자: 실험실도 기본 타입2 —— 저장된 설정이 무엇이든 시작은 타입2 (저장하지 않는다. 가운데 열에서 바꾸면 그때 저장)
+	Settings.load_cfg()      # 11/6 사용자: 실험실에서 전투 설정(화풍 · 품질)을 바꿀 수 없다 —— 게임 설정을 읽고 위 줄에서 바꾼다
+	# 11/11 사용자: 실험실도 기본 타입2 —— 저장된 설정이 무엇이든 시작은 타입2 (저장하지 않는다. 위 줄에서 바꾸면 그때 저장)
 	Settings.type2 = true
 	Settings.war_painting = true
 	Settings.sumuk = false
@@ -107,10 +141,34 @@ func _ready() -> void:
 	if side.A.deck.is_empty() or side.B.deck.is_empty():
 		_preset_pick.select(1)
 		_apply_preset()
+	_say("장수를 골라 덱에 넣고(두 번 누르기 · Enter · 「A에 넣기」), 신화 줄의 Q W E R P 로 강화 칸을 찍은 뒤 「시뮬」을 누르세요.")
 	_dev_args()
 
 
-## 제목 화면으로 —— 창 · 엔진 수치는 _exit_tree 가 되돌린다
+## 논리 화면 1920×1080. PC 창은 1920×1080 —— 작업 영역이 작으면 게임(game_screen._fit_pc_window)처럼 92% 안으로 16:9 를 지켜 줄이고 가운데에
+func _fit_window() -> void:
+	var win := get_window()
+	_win0 = {"mode": win.content_scale_mode, "size": win.size, "pos": win.position, "cs": win.content_scale_size,
+		"aspect": win.content_scale_aspect, "wmode": win.mode, "orient": DisplayServer.screen_get_orientation()}
+	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	win.content_scale_size = BASE
+	if OS.has_feature("mobile"):      # 휴대폰 —— 가로로 돌리고 넓은 논리 화면을 줄여 담는다
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+		return
+	if win.mode != Window.MODE_WINDOWED:
+		return
+	var area := DisplayServer.screen_get_usable_rect(win.current_screen)
+	var sz := BASE
+	if area.size.x > 0 and (area.size.x < BASE.x or area.size.y < BASE.y):
+		var k := minf(area.size.x * 0.92 / BASE.x, area.size.y * 0.92 / BASE.y)
+		sz = Vector2i(roundi(BASE.x * k), roundi(BASE.y * k))
+	win.size = sz
+	if area.size.x > 0:
+		win.position = area.position + (area.size - sz) / 2
+
+
+## 제목 화면으로 —— 창 · 엔진 수치 · 키트 스위치는 _exit_tree 가 되돌린다
 func _to_title() -> void:
 	get_tree().change_scene_to_file.call_deferred(ProjectSettings.get_setting("application/run/main_scene", "res://scenes/game.tscn"))
 
@@ -121,8 +179,14 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	_cancel = true
 	for k in _knob_def:
 		_kset(k, _knob_def[k])
+	if not _kit0.is_empty():
+		Kit.immortal = _kit0.immortal
+		Kit.trans = _kit0.trans
+		Kit.kiin = _kit0.kiin
+		Kit.up_any = _kit0.up_any
 	if _win0.is_empty():
 		return
 	var win := get_window()
@@ -136,7 +200,7 @@ func _exit_tree() -> void:
 		win.position = _win0.pos
 
 
-## 점검용 —— --gauto=watch|sim --preset=0(온라인)|1~5(혼합) --gshot=경로 --after=초 --gpos=x,y
+## 점검용 —— --gauto=watch|sim --preset=0(온라인)|1~5(혼합) --games=판 --gshare=공유 글 --gshot=경로 --after=초 --gpos=x,y
 func _dev_args() -> void:
 	var a := {}
 	for x in OS.get_cmdline_user_args():
@@ -150,6 +214,8 @@ func _dev_args() -> void:
 	if a.has("preset"):
 		_preset_pick.select(clampi(int(a.preset), 0, _preset_pick.item_count - 1))
 		_apply_preset()
+	if a.has("gshare"):
+		_share_load(str(a.gshare))
 	match a.get("gauto", ""):
 		"watch": _watch()
 		"sim": _sim()
@@ -159,156 +225,323 @@ func _dev_args() -> void:
 		get_tree().quit()
 
 
-# ───────── 덱 열 ─────────
+# ───────── 작은 도움 ─────────
 
-func _side_col(cp: String, title: String) -> Control:
-	var s := {"deck": [], "form": "eorin", "tac": "균형", "morale": 100, "equip": true, "tier": 0, "tag": "", "foe": cp == "B"}
-	side[cp] = s
+func _btn(text: String, cb: Callable, fs := 14, tip := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", fs)
+	if tip != "":
+		b.tooltip_text = tip
+	b.pressed.connect(cb)
+	return b
+
+
+func _lbl(text: String, fs := 13, col := Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", fs)
+	if col != Color.WHITE:
+		l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _panel(child: Control, border := Color(0, 0, 0, 0)) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.flat(Color("#151b28"), border, 1 if border.a > 0 else 0, 4, 8))
+	p.add_child(child)
+	return p
+
+
+## 접는 칸 —— 머리 단추를 누르면 몸을 보이고 숨긴다
+func _fold(title: String, body: Control, open := false) -> VBoxContainer:
 	var v := VBoxContainer.new()
-	v.custom_minimum_size = Vector2(290, 0)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 4)
-	var h := Label.new()
-	h.text = title
-	h.add_theme_color_override("font_color", Color("#d8b56a") if cp == "A" else Color("#e07a6a"))
-	h.add_theme_font_size_override("font_size", 18)
-	v.add_child(h)
-	# 거르기
+	var b := Button.new()
+	b.toggle_mode = true
+	b.button_pressed = open
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 13)
+	b.text = ("▾ " if open else "▸ ") + title
+	body.visible = open
+	b.toggled.connect(func(on): body.visible = on; b.text = ("▾ " if on else "▸ ") + title)
+	v.add_child(b)
+	v.add_child(body)
+	return v
+
+
+func _side_name(cp: String) -> String:
+	return "아군 A" if cp == "A" else "적군 B"
+
+
+# ───────── 위 줄 ─────────
+
+func _top_bar() -> Control:
+	var hr := HBoxContainer.new()
+	hr.add_theme_constant_override("separation", 6)
+	hr.add_child(_btn("← 제목으로", _to_title, 14))
+	var h := _lbl("  전투 실험실  ", 20, COL_A)
+	hr.add_child(h)
+	hr.add_child(_btn("공유 글 복사", _share_copy, 14, "양쪽 덱 · 진형 · 작전 · 사기 · 장비 · 키트 강화 · 키트 스위치 · 시드 · 엔진 수치를 한 줄 글로 복사한다. 받은 사람이 「불러오기」하면 같은 전투"))
+	hr.add_child(_btn("불러오기", func(): _share_load(_paste.text if _paste.text.strip_edges() != "" else DisplayServer.clipboard_get()), 14, "옆 칸에 붙인 글을, 칸이 비었으면 클립보드의 글을 읽는다"))
+	_paste = LineEdit.new()
+	_paste.placeholder_text = "받은 공유 글 붙여넣기 (비우면 클립보드)"
+	_paste.clear_button_enabled = true
+	_paste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hr.add_child(_paste)
+	# 전장 화풍 · 품질 (게임 설정과 같은 파일에 저장 —— 3D ↔ 2D 는 다음 관전부터)
+	hr.add_child(_lbl("화풍", 13, COL_DIM))
+	var style := OptionButton.new()
+	_style_btn = style
+	for nm in ["기본 3D", "수묵", "타입2 (전쟁삽화)", "점묘 (2D)"]:
+		style.add_item(nm)
+	style.selected = 2 if Settings.type2 else (1 if Settings.sumuk else (3 if Settings.dots else 0))
+	style.tooltip_text = "3D ↔ 2D 는 다음 관전부터"
+	style.item_selected.connect(func(i):
+		Settings.sumuk = i == 1
+		Settings.type2 = i == 2
+		Settings.dots = i == 3
+		Settings.save_cfg()
+		view.apply_style())
+	hr.add_child(style)
+	hr.add_child(_lbl("품질", 13, COL_DIM))
+	var qual := OptionButton.new()
+	for nm in Settings.QUALITY_N:
+		qual.add_item(nm)
+	qual.selected = clampi(Settings.quality, 0, 2)
+	qual.item_selected.connect(func(i):
+		Settings.quality = i
+		Settings.apply()
+		Settings.apply_port(view.port)
+		Settings.save_cfg())
+	hr.add_child(qual)
+	return hr
+
+
+# ───────── ① 장수 고르기 ─────────
+
+func _picker_col() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	v.add_child(_lbl("장수 고르기", 17, COL_A))
 	var fr := HBoxContainer.new()
 	var tier := OptionButton.new()
 	tier.add_item("모든 등급", 0)
+	tier.add_item("키트 장수", 98)      # 키트(Q~P) 칸이 있는 장수만 —— 스위치를 켜면 불멸 · 초월 · 기인도
 	tier.add_item("기인", 99)      # 11/11 사용자: 실험실에 기인이 안 보인다 —— 기인은 등급이 전설로 같아 목록에 섞여 있었다. 따로 거르기
 	for t in range(8, 0, -1):
 		if DB.TIER.has(t):
 			tier.add_item(DB.TIER[t].n, t)
-	tier.item_selected.connect(func(i): s.tier = tier.get_item_id(i); _fill(cp))
+	tier.item_selected.connect(func(i): _flt.tier = tier.get_item_id(i); _fill_picker())
 	fr.add_child(tier)
 	var tag := OptionButton.new()
 	tag.add_item("모든 병종")
 	for tg in DB.D.TAGORDER:
 		tag.add_item(tg)
-	tag.item_selected.connect(func(i): s.tag = "" if i == 0 else tag.get_item_text(i); _fill(cp))
+	tag.item_selected.connect(func(i): _flt.tag = "" if i == 0 else tag.get_item_text(i); _fill_picker())
 	fr.add_child(tag)
 	var foe := CheckBox.new()
 	foe.text = "적 전용"
-	foe.button_pressed = s.foe
-	foe.toggled.connect(func(on): s.foe = on; _fill(cp))
+	foe.button_pressed = _flt.foe
+	foe.add_theme_font_size_override("font_size", 13)
+	foe.toggled.connect(func(on): _flt.foe = on; _fill_picker())
 	fr.add_child(foe)
 	v.add_child(fr)
-	var search := LineEdit.new()
-	search.placeholder_text = "이름 찾기"
-	search.text_changed.connect(func(_t): _fill(cp))
-	s["search"] = search
-	v.add_child(search)
-	var list := ItemList.new()
-	list.custom_minimum_size.y = 120
-	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list.item_activated.connect(func(i): _add(cp, str(list.get_item_metadata(i))))
-	s["list"] = list
-	v.add_child(list)
-	var dl := Label.new()
-	dl.text = "덱 · 선택 후 후보로 교체 / 두 번 눌러 삭제"
-	dl.add_theme_font_size_override("font_size", 11)
-	v.add_child(dl)
-	var deck := ItemList.new()
-	deck.custom_minimum_size = Vector2(0, 180)
-	deck.item_activated.connect(func(i): s.deck.remove_at(i); _fill_deck(cp))
-	s["deck_list"] = deck
-	v.add_child(deck)
-	var replace_row := HBoxContainer.new()
-	var replace_button := Button.new()
-	replace_button.text = "후보로 선택 칸 교체"
-	replace_button.add_theme_font_size_override("font_size", 12)
-	replace_button.pressed.connect(func(): _replace_selected(cp))
-	replace_row.add_child(replace_button)
-	v.add_child(replace_row)
-	var sum := Label.new()
-	sum.add_theme_font_size_override("font_size", 11)
-	sum.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sum.custom_minimum_size.y = 48
-	s["sum"] = sum
-	v.add_child(sum)
-	# 진형 · 작전 · 사기 · 장비
-	var r1 := HBoxContainer.new()
-	var fo := OptionButton.new()
-	for f in FORMS:
-		fo.add_item(DB.FORM[f].n if DB.FORM.has(f) else f)
-	fo.item_selected.connect(func(i): s.form = FORMS[i])
-	s["form_btn"] = fo
-	r1.add_child(fo)
-	var ta := OptionButton.new()
-	for t in Run.TACS:
-		ta.add_item(t)
-	ta.item_selected.connect(func(i): s.tac = ta.get_item_text(i))
-	s["tac_btn"] = ta
-	r1.add_child(ta)
-	v.add_child(r1)
-	var r2 := HBoxContainer.new()
-	var ml := Label.new()
-	ml.text = "사기"
-	r2.add_child(ml)
-	var mo := SpinBox.new()
-	mo.min_value = 10
-	mo.max_value = 150
-	mo.value = 100
-	mo.value_changed.connect(func(x): s.morale = int(x))
-	s["morale_box"] = mo
-	r2.add_child(mo)
-	var eq := CheckBox.new()
-	eq.text = "장비"
-	eq.button_pressed = true
-	eq.toggled.connect(func(on): s.equip = on)
-	s["equip_box"] = eq
-	r2.add_child(eq)
-	v.add_child(r2)
-	v.add_child(_mix_controls(cp))
-	var r3 := HFlowContainer.new()
-	for t in [8, 7, 6, 5, 4, 3]:
-		var b := Button.new()
-		b.text = "무작위 " + DB.TIER[t].n
-		b.add_theme_font_size_override("font_size", 11)
-		b.pressed.connect(func(): _random(cp, t))
-		r3.add_child(b)
-	var bk := Button.new()
-	bk.text = "무작위 기인"
-	bk.add_theme_font_size_override("font_size", 11)
-	bk.pressed.connect(func(): _random_kiin(cp))
-	r3.add_child(bk)
-	v.add_child(r3)
-	var r4 := HBoxContainer.new()
-	var rec := Button.new()
-	rec.text = "덱에 맞는 작전"
-	rec.pressed.connect(func(): _set_tac(cp, Run.recommend_tac(s.deck)[0]))
-	r4.add_child(rec)
-	var clr := Button.new()
-	clr.text = "비우기"
-	clr.pressed.connect(func(): s.deck.clear(); _fill_deck(cp))
-	r4.add_child(clr)
-	v.add_child(r4)
-	_fill.call_deferred(cp)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.x = 290
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(v)
-	return scroll
+	_search = LineEdit.new()
+	_search.placeholder_text = "이름 찾기 —— Enter 면 맨 위 장수를 넣을 쪽에"
+	_search.clear_button_enabled = true
+	_search.text_changed.connect(func(_t): _fill_picker())
+	_search.text_submitted.connect(func(_t): _add_picked(_target, true))
+	v.add_child(_search)
+	_picker = ItemList.new()
+	_picker.select_mode = ItemList.SELECT_MULTI
+	_picker.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_picker.custom_minimum_size.y = 260
+	_picker.add_theme_font_size_override("font_size", 14)
+	_picker.tooltip_text = "두 번 누르면 넣을 쪽 덱에 · Ctrl/Shift 로 여러 명 골라 아래 단추로 한 번에"
+	_picker.item_activated.connect(func(i): _add(_target, str(_picker.get_item_metadata(i))))
+	v.add_child(_picker)
+	var add_row := HBoxContainer.new()
+	var ba := _btn("◀ A에 넣기", func(): _add_picked("A"), 14, "고른 장수(여럿 가능)를 아군 덱에")
+	ba.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ba.add_theme_color_override("font_color", COL_A)
+	add_row.add_child(ba)
+	var bb := _btn("B에 넣기 ▶", func(): _add_picked("B"), 14, "고른 장수(여럿 가능)를 적군 덱에")
+	bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bb.add_theme_color_override("font_color", COL_B)
+	add_row.add_child(bb)
+	v.add_child(add_row)
+	_target_lbl = _lbl("", 12, COL_DIM)
+	v.add_child(_target_lbl)
+	v.add_child(_lbl("최근 쓴 장수 (누르면 넣을 쪽에)", 12, COL_DIM))
+	_recent_box = HFlowContainer.new()
+	_recent_box.custom_minimum_size.y = 30
+	v.add_child(_recent_box)
+	v.add_child(_lbl("빠른 구성 —— 양쪽 덱 앞에서부터 남긴다", 12, COL_DIM))
+	var qr := HFlowContainer.new()
+	for q in QUICK:
+		qr.add_child(_btn("%d : %d" % q, func(): _quick(q[0], q[1]), 13, "아군 앞 %d명 · 적군 앞 %d명만 남긴다" % q))
+	qr.add_child(_btn("거울전 A→B", _mirror, 13, "아군 덱 · 진형 · 작전 · 사기 · 장비를 적군에 그대로 (강화는 빼고) —— 강화 하나만 다른 같은 편성끼리"))
+	v.add_child(qr)
+	v.add_child(_fold("편성 도구 (온라인 기록 · 혼합 예시 · 무작위)", _tools_box()))
+	var p := _panel(v)
+	p.custom_minimum_size.x = 330
+	_set_target("A")
+	_fill_picker.call_deferred()
+	return p
+
+
+func _tools_box() -> Control:
+	var v := VBoxContainer.new()
+	v.add_child(_preset_controls())
+	for cp in ["A", "B"]:
+		v.add_child(_lbl(_side_name(cp), 13, COL_A if cp == "A" else COL_B))
+		v.add_child(_mix_controls(cp))
+		var r3 := HFlowContainer.new()
+		for t in [8, 7, 6, 5, 4, 3]:
+			r3.add_child(_btn("무작위 " + DB.TIER[t].n, func(): _random(cp, t), 11))
+		r3.add_child(_btn("무작위 기인", func(): _random_kiin(cp), 11))
+		v.add_child(r3)
+	return v
+
+
+func _set_target(cp: String) -> void:
+	_target = cp
+	if _target_lbl != null:
+		_target_lbl.text = "넣을 쪽: %s  (덱 머리의 「여기에 넣기」로 바꾼다)" % _side_name(cp)
+	for c in ["A", "B"]:
+		if side.has(c) and side[c].has("target_btn"):
+			side[c].target_btn.set_pressed_no_signal(c == cp)
+
+
+func _cards(_cp := "") -> Array:
+	var q: String = _search.text.strip_edges() if _search != null else ""
+	var ks := DB.C.keys().filter(func(k):
+		var c: Dictionary = DB.C[k]
+		if c.kind == "retired": return false
+		if DB.is_foe(k) and not _flt.foe: return false
+		if _flt.tier == 99:
+			if c.kind != "kiin": return false
+		elif _flt.tier == 98:
+			if not Kit.on(k): return false
+		elif _flt.tier > 0 and (c.tier != _flt.tier or c.kind == "kiin"): return false
+		if _flt.tag != "" and c.tag != _flt.tag: return false
+		if q != "" and not c.name.contains(q): return false
+		return true)
+	ks.sort_custom(func(a, b):
+		var ka: bool = DB.C[a].kind == "kiin"
+		var kb: bool = DB.C[b].kind == "kiin"
+		if ka != kb: return ka      # 기인은 맨 위
+		if DB.C[a].tier != DB.C[b].tier: return DB.C[a].tier > DB.C[b].tier
+		return DB.C[a].name < DB.C[b].name)
+	return ks
+
+
+func _label(k: String) -> String:
+	var c: Dictionary = DB.C[k]
+	return "[%s] %s · %s%s%s" % [DB.tier_name(k), c.name, c.tag, "  ◆키트" if Kit.on(k) else "", "  (적)" if DB.is_foe(k) else ""]
+
+
+## 후보 목록 (양쪽이 같이 쓴다 —— 예전 이름 _fill(cp) 도 남긴다)
+func _fill(_cp := "") -> void:
+	_fill_picker()
+
+
+func _fill_picker() -> void:
+	if _picker == null:
+		return
+	_picker.clear()
+	for k in _cards():
+		var i := _picker.add_item(_label(k))
+		_picker.set_item_metadata(i, k)
+		_picker.set_item_custom_fg_color(i, DB.tier_color(k))
+
+
+## 후보에서 고른 장수들을 그 쪽 덱에 (고른 것이 없고 first 면 목록 맨 위 한 명)
+func _add_picked(cp: String, first := false) -> void:
+	var sel: PackedInt32Array = _picker.get_selected_items()
+	if sel.is_empty() and first and _picker.item_count > 0:
+		sel = PackedInt32Array([0])
+	if sel.is_empty():
+		_say("후보 목록에서 장수를 골라 주세요 (Ctrl · Shift 로 여러 명).")
+		return
+	for i in sel:
+		if side[cp].deck.size() >= 9:
+			_say("덱은 9장까지")
+			break
+		_add(cp, str(_picker.get_item_metadata(i)))
+
+
+func _add(cp: String, k: String) -> void:
+	var s: Dictionary = side[cp]
+	if s.deck.size() >= 9:
+		_say("덱은 9장까지")
+		return
+	s.deck.append(k)
+	_remember(k)
+	_fill_deck(cp)
+
+
+func _quick(na: int, nb: int) -> void:
+	for cp in ["A", "B"]:
+		var n := na if cp == "A" else nb
+		var s: Dictionary = side[cp]
+		if s.deck.size() > n:
+			s.deck = s.deck.slice(0, n)
+		s.sel = -1
+		_fill_deck(cp)
+	_say("빠른 구성 %d : %d —— 모자라면 후보에서 더 넣으세요." % [na, nb])
+
+
+func _mirror() -> void:
+	for key in ["deck", "form", "tac", "morale", "equip"]:
+		side.B[key] = side.A[key].duplicate() if side.A[key] is Array else side.A[key]
+	side.B.kit = {}
+	_sync_side_controls("B")
+	_fill_deck("B")
+	_say("거울전 —— 적군을 아군과 같은 편성으로 (강화 없음). 한쪽만 강화 칸을 찍어 견주세요.")
+
+
+# 최근 쓴 장수 (이 PC 에만 —— 못 읽어도 빈 목록)
+func _load_recent() -> void:
+	var f := FileAccess.open(RECENT_FILE, FileAccess.READ)
+	if f != null:
+		var d = JSON.parse_string(f.get_as_text())
+		if d is Array:
+			_recent = d.filter(func(k): return DB.C.has(str(k))).map(func(k): return str(k)).slice(0, RECENT_MAX)
+	_fill_recent()
+
+
+func _remember(k: String) -> void:
+	_recent.erase(k)
+	_recent.push_front(k)
+	_recent = _recent.slice(0, RECENT_MAX)
+	_fill_recent()
+	var f := FileAccess.open(RECENT_FILE, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_recent))
+
+
+func _fill_recent() -> void:
+	if _recent_box == null:
+		return
+	for c in _recent_box.get_children():
+		_recent_box.remove_child(c)
+		c.queue_free()
+	for k in _recent:
+		var nm: String = str(DB.C[k].name).split(" ")[-1]
+		var b := _btn(nm, func(): _add(_target, k), 12, _label(k))
+		b.add_theme_color_override("font_color", DB.tier_color(k))
+		_recent_box.add_child(b)
 
 
 func _mix_controls(cp: String) -> Control:
 	var box := VBoxContainer.new()
-	var title := Label.new()
-	title.text = "혼합 등급 · 인원 수를 바꾸고 다시 뽑기"
-	title.add_theme_font_size_override("font_size", 12)
-	box.add_child(title)
+	box.add_child(_lbl("혼합 등급 · 인원 수를 바꾸고 다시 뽑기", 12))
 	var grid := GridContainer.new()
 	grid.columns = 6
 	side[cp]["mix"] = []
 	for grade in Decks.GRADES:
-		var label := Label.new()
-		label.text = "기인" if grade == 99 else DB.TIER[grade].n
-		label.add_theme_font_size_override("font_size", 11)
-		grid.add_child(label)
+		grid.add_child(_lbl("기인" if grade == 99 else DB.TIER[grade].n, 11))
 		var count := SpinBox.new()
 		count.max_value = 9
 		count.custom_minimum_size.x = 48
@@ -318,14 +551,10 @@ func _mix_controls(cp: String) -> Control:
 		grid.add_child(count)
 	box.add_child(grid)
 	var row := HBoxContainer.new()
-	var generate := Button.new()
-	generate.text = "이 구성으로 다시 뽑기"
-	generate.add_theme_font_size_override("font_size", 12)
-	generate.pressed.connect(func(): _random_mix(cp))
+	var generate := _btn("이 구성으로 다시 뽑기", func(): _random_mix(cp), 12)
 	side[cp]["mix_button"] = generate
 	row.add_child(generate)
-	var total := Label.new()
-	total.add_theme_font_size_override("font_size", 12)
+	var total := _lbl("", 12)
 	side[cp]["mix_total"] = total
 	row.add_child(total)
 	box.add_child(row)
@@ -360,77 +589,19 @@ func _random_mix(cp: String) -> void:
 
 func _replace_selected(cp: String) -> void:
 	var s: Dictionary = side[cp]
-	var slot: PackedInt32Array = s.deck_list.get_selected_items()
-	var candidate: PackedInt32Array = s.list.get_selected_items()
-	if slot.is_empty() or candidate.is_empty():
-		_say("덱에서 바꿀 장수와 위 목록의 후보를 각각 선택해 주세요.")
+	var candidate: PackedInt32Array = _picker.get_selected_items()
+	if s.sel < 0 or s.sel >= s.deck.size() or candidate.is_empty():
+		_say("덱에서 바꿀 장수(이름 누르기)와 후보 목록의 장수를 각각 골라 주세요.")
 		return
-	s.deck[slot[0]] = str(s.list.get_item_metadata(candidate[0]))
+	var k := str(_picker.get_item_metadata(candidate[0]))
+	s.deck[s.sel] = k
+	_remember(k)
 	_fill_deck(cp)
-	s.deck_list.select(slot[0])
 
 
-func _cards(cp: String) -> Array:
-	var s: Dictionary = side[cp]
-	var q: String = s.search.text.strip_edges()
-	var ks := DB.C.keys().filter(func(k):
-		var c: Dictionary = DB.C[k]
-		if c.kind == "retired": return false
-		if DB.is_foe(k) and not s.foe: return false
-		if s.tier == 99:
-			if c.kind != "kiin": return false
-		elif s.tier > 0 and (c.tier != s.tier or c.kind == "kiin"): return false
-		if s.tag != "" and c.tag != s.tag: return false
-		if q != "" and not c.name.contains(q): return false
-		return true)
-	ks.sort_custom(func(a, b):
-		var ka: bool = DB.C[a].kind == "kiin"
-		var kb: bool = DB.C[b].kind == "kiin"
-		if ka != kb: return ka      # 기인은 맨 위
-		if DB.C[a].tier != DB.C[b].tier: return DB.C[a].tier > DB.C[b].tier
-		return DB.C[a].name < DB.C[b].name)
-	return ks
-
-
-func _label(k: String) -> String:
-	var c: Dictionary = DB.C[k]
-	return "[%s] %s · %s%s" % [DB.tier_name(k), c.name, c.tag, "  (적)" if DB.is_foe(k) else ""]
-
-
-func _fill(cp: String) -> void:
-	var list: ItemList = side[cp].list
-	list.clear()
-	for k in _cards(cp):
-		var i := list.add_item(_label(k))
-		list.set_item_metadata(i, k)
-		list.set_item_custom_fg_color(i, DB.tier_color(k))
-
-
-func _fill_deck(cp: String) -> void:
-	var s: Dictionary = side[cp]
-	var dl: ItemList = s.deck_list
-	dl.clear()
-	var tr := 0
-	var pv := 0
-	for k in s.deck:
-		var i := dl.add_item(_label(k))
-		dl.set_item_custom_fg_color(i, DB.tier_color(k))
-		tr += int(DB.C[k].tr)
-		pv += int(DB.C[k].pv)
-	s.sum.text = "%d장 · 병력 %s · PV %d · 추천 %s\n%s" % [s.deck.size(), _num(tr), pv, Run.recommend_tac(s.deck)[0], Decks.summary(s.deck)]
-	var counts := Decks.counts_of(s.deck)
-	for i in counts.size():
-		s.mix[i].set_value_no_signal(counts[i])
-	_mix_changed(cp)
-	_update_pair_status()
-
-
-func _add(cp: String, k: String) -> void:
-	var s: Dictionary = side[cp]
-	if s.deck.size() >= 9:
-		_say("덱은 9장까지")
-		return
-	s.deck.append(k)
+## 덱 줄 고르기 (교체할 칸) —— 같은 줄을 다시 누르면 풀린다
+func _select_slot(cp: String, i: int) -> void:
+	side[cp].sel = -1 if side[cp].sel == i else i
 	_fill_deck(cp)
 
 
@@ -461,7 +632,254 @@ func _set_tac(cp: String, t: String) -> void:
 			b.select(i)
 
 
-# ───────── 가운데 ─────────
+# ───────── ② 덱 (A 위 · B 아래) ─────────
+
+func _decks_col() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(_side_box("A"))
+	v.add_child(_side_box("B"))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.x = 470
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(v)
+	return scroll
+
+
+func _side_box(cp: String) -> Control:
+	var s: Dictionary = side[cp]
+	var col := COL_A if cp == "A" else COL_B
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var hr := HBoxContainer.new()
+	hr.add_child(_lbl("아군 (A)" if cp == "A" else "적군 (B)", 17, col))
+	var sum := _lbl("", 12, COL_DIM)
+	sum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum.clip_text = true
+	s["sum"] = sum
+	hr.add_child(sum)
+	var tb := Button.new()
+	tb.toggle_mode = true
+	tb.text = "여기에 넣기"
+	tb.add_theme_font_size_override("font_size", 12)
+	tb.tooltip_text = "후보 두 번 누르기 · Enter · 최근 장수를 이 덱에 넣는다"
+	tb.pressed.connect(func(): _set_target(cp))
+	s["target_btn"] = tb
+	hr.add_child(tb)
+	v.add_child(hr)
+	var sub := _lbl("", 11, COL_DIM)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	s["sub"] = sub
+	v.add_child(sub)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 2)
+	s["deck_list"] = rows
+	v.add_child(rows)
+	var br := HBoxContainer.new()
+	br.add_child(_btn("선택 칸 교체", func(): _replace_selected(cp), 12, "덱에서 이름을 눌러 고른 줄을 후보 목록에서 고른 장수로"))
+	br.add_child(_btn("1장만", func(): side[cp].deck = side[cp].deck.slice(0, 1); side[cp].sel = -1; _fill_deck(cp), 12, "맨 앞 장수만 남긴다"))
+	br.add_child(_btn("비우기", func(): side[cp].deck.clear(); side[cp].sel = -1; _fill_deck(cp), 12))
+	br.add_child(_btn("강화 지우기", func(): side[cp].kit = {}; _fill_deck(cp), 12))
+	br.add_child(_btn("덱에 맞는 작전", func(): _set_tac(cp, Run.recommend_tac(side[cp].deck)[0]), 12))
+	v.add_child(br)
+	# 진형 · 작전 · 사기 · 장비
+	var r1 := HBoxContainer.new()
+	var fo := OptionButton.new()
+	for f in FORMS:
+		fo.add_item(DB.FORM[f].n if DB.FORM.has(f) else f)
+	fo.item_selected.connect(func(i): s.form = FORMS[i])
+	s["form_btn"] = fo
+	r1.add_child(fo)
+	var ta := OptionButton.new()
+	for t in Run.TACS:
+		ta.add_item(t)
+	ta.item_selected.connect(func(i): s.tac = ta.get_item_text(i))
+	s["tac_btn"] = ta
+	r1.add_child(ta)
+	r1.add_child(_lbl(" 사기", 13))
+	var mo := SpinBox.new()
+	mo.min_value = 10
+	mo.max_value = 150
+	mo.value = 100
+	mo.value_changed.connect(func(x): s.morale = int(x))
+	s["morale_box"] = mo
+	r1.add_child(mo)
+	var eq := CheckBox.new()
+	eq.text = "장비"
+	eq.button_pressed = true
+	eq.toggled.connect(func(on): s.equip = on)
+	s["equip_box"] = eq
+	r1.add_child(eq)
+	v.add_child(r1)
+	return _panel(v, Color(col, 0.35))
+
+
+func _ups(cp: String, k: String) -> Array:
+	var v = side[cp].kit.get(k, [])
+	return v if v is Array else []
+
+
+func _toggle_kit(cp: String, k: String, slot: String, on: bool) -> void:
+	var kit: Dictionary = side[cp].kit
+	var have: Array = _ups(cp, k).duplicate()
+	if on and (not Kit.can_up(k) or Kit.cell(k, slot).is_empty()):      # 강화할 수 없는 장수 · 없는 칸 (단추는 이미 꺼져 있다)
+		_fill_deck.call_deferred(cp)
+		return
+	if on and not have.has(slot) and have.size() < Kit.MAX_UP:
+		have.append(slot)
+	elif not on:
+		have.erase(slot)
+	if have.is_empty():
+		kit.erase(k)
+	else:
+		kit[k] = have
+	_fill_deck.call_deferred(cp)
+
+
+## 그 칸 설명 (단추 풍선 도움말)
+func _slot_tip(k: String, slot: String) -> String:
+	var cl := Kit.cell(k, slot)
+	var df := Kit.slot_def(k, slot)
+	var t := "%s %s · %s" % [Kit.SLOT_N[slot], str(cl.get("n", df.get("name", ""))), Kit.SLOT_KIND[slot]]
+	if cl.has("d"):
+		t += "\n" + str(cl.d)
+	var up = cl.get("up")
+	if up is Dictionary:
+		t += "\n강화 「%s」 —— %s" % [str(up.get("n", "")), str(up.get("d", ""))]
+	return t
+
+
+func _fill_deck(cp: String) -> void:
+	var s: Dictionary = side[cp]
+	for key in s.kit.keys():      # 덱에서 빠졌거나 지금 강화할 수 없는 장수의 강화는 버린다
+		if not s.deck.has(key) or not Kit.can_up(key):
+			s.kit.erase(key)
+	if s.sel >= s.deck.size():
+		s.sel = -1
+	var rows: VBoxContainer = s.deck_list
+	for c in rows.get_children():
+		rows.remove_child(c)
+		c.queue_free()
+	var tr := 0
+	var pv := 0
+	var ups_n := 0
+	for i in s.deck.size():
+		var k: String = s.deck[i]
+		tr += int(DB.C[k].tr)
+		pv += int(DB.C[k].pv)
+		rows.add_child(_deck_row(cp, i, k))
+		ups_n += _ups(cp, k).size()
+	if s.deck.is_empty():
+		rows.add_child(_lbl("  (비었다 —— 왼쪽 후보에서 넣으세요)", 13, COL_DIM))
+	s.sum.text = "  %d장 · PV %d · 강화 %d칸" % [s.deck.size(), pv, ups_n]
+	s.sub.text = "병력 %s · 추천 %s · %s" % [_num(tr), Run.recommend_tac(s.deck)[0], Decks.summary(s.deck)]
+	var counts := Decks.counts_of(s.deck)
+	for i in counts.size():
+		s.mix[i].set_value_no_signal(counts[i])
+	_mix_changed(cp)
+	_update_pair_status()
+
+
+func _deck_row(cp: String, i: int, k: String) -> Control:
+	var s: Dictionary = side[cp]
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	var nb := Button.new()
+	nb.toggle_mode = true
+	nb.button_pressed = i == s.sel
+	nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	nb.clip_text = true
+	nb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nb.custom_minimum_size = Vector2(120, 30)
+	var c: Dictionary = DB.C[k]
+	nb.text = "%d  [%s] %s" % [i + 1, DB.tier_name(k), c.name]
+	nb.tooltip_text = _label(k) + "\n누르면 이 줄을 고른다 (「선택 칸 교체」)"
+	nb.add_theme_font_size_override("font_size", 13)
+	for st in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
+		nb.add_theme_color_override(st, DB.tier_color(k))
+	nb.pressed.connect(func(): _select_slot.call_deferred(cp, i))
+	row.add_child(nb)
+	row.add_child(_lbl(str(c.tag), 11, COL_DIM))
+	if Kit.on(k):
+		var have := _ups(cp, k)
+		var can := Kit.can_up(k)
+		for slot in Kit.SLOTS:
+			var b := Button.new()
+			b.toggle_mode = true
+			b.text = Kit.SLOT_N[slot]
+			b.custom_minimum_size = Vector2(30, 30)
+			b.add_theme_font_size_override("font_size", 13)
+			var on: bool = have.has(slot)
+			b.button_pressed = on
+			var has_cell := not Kit.cell(k, slot).is_empty()
+			b.disabled = not can or not has_cell or (not on and have.size() >= Kit.MAX_UP)
+			var sc := Color(Kit.SLOT_COL[slot])
+			if on:
+				b.add_theme_color_override("font_pressed_color", Color.BLACK)
+				b.add_theme_color_override("font_hover_pressed_color", Color.BLACK)
+				b.add_theme_stylebox_override("pressed", UI.flat(sc, sc.lightened(0.4), 1, 4, 4))
+				b.add_theme_stylebox_override("hover_pressed", UI.flat(sc.lightened(0.15), sc.lightened(0.4), 1, 4, 4))
+			else:
+				b.add_theme_color_override("font_color", sc)
+			b.tooltip_text = _slot_tip(k, slot) if has_cell else "%s —— 칸 자료가 없다" % Kit.SLOT_N[slot]
+			if not can:
+				b.tooltip_text += "\n(강화는 신화만 —— 「불멸 · 초월 · 기인 키트 켜기」를 켜면 이 등급도)"
+			elif not on and have.size() >= Kit.MAX_UP:
+				b.tooltip_text += "\n(장수당 %d칸까지 —— 다른 칸을 풀면 고를 수 있다)" % Kit.MAX_UP
+			b.toggled.connect(func(x): _toggle_kit(cp, k, slot, x))
+			row.add_child(b)
+	else:
+		var nk := _lbl("키트 없음", 11, Color("#5b6275"))
+		nk.custom_minimum_size.x = 158
+		nk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(nk)
+	var up := _btn("▲", func(): _move_up.call_deferred(cp, i), 12, "앞으로 (자리 배치 순서)")
+	up.custom_minimum_size = Vector2(28, 30)
+	up.disabled = i == 0
+	row.add_child(up)
+	var x := _btn("✕", func(): _remove_at.call_deferred(cp, i), 12, "덱에서 뺀다")
+	x.custom_minimum_size = Vector2(28, 30)
+	row.add_child(x)
+	return row
+
+
+func _move_up(cp: String, i: int) -> void:
+	var d: Array = side[cp].deck
+	if i <= 0 or i >= d.size():
+		return
+	var t = d[i - 1]
+	d[i - 1] = d[i]
+	d[i] = t
+	side[cp].sel = i - 1 if side[cp].sel == i else side[cp].sel
+	_fill_deck(cp)
+
+
+func _remove_at(cp: String, i: int) -> void:
+	var d: Array = side[cp].deck
+	if i < 0 or i >= d.size():
+		return
+	d.remove_at(i)
+	side[cp].sel = -1
+	_fill_deck(cp)
+
+
+## 「불멸 · 초월 · 기인 키트 켜기」 —— 실험실 안에서만 Kit 점검용 static 을 켠다 (나갈 때 _exit_tree 가 되돌린다)
+func _set_kit_all(on: bool) -> void:
+	_kit_all = on
+	Kit.immortal = on or bool(_kit0.get("immortal", false))
+	Kit.trans = on or bool(_kit0.get("trans", false))
+	Kit.kiin = on or bool(_kit0.get("kiin", false))
+	Kit.up_any = on or bool(_kit0.get("up_any", false))
+	if _kit_all_box != null:
+		_kit_all_box.set_pressed_no_signal(on)
+	_fill_picker()
+	for cp in ["A", "B"]:
+		_fill_deck(cp)
+
+
+# ───────── 편성 도구 (온라인 기록 · 혼합 예시) ─────────
 
 func _preset_controls() -> Control:
 	var box := VBoxContainer.new()
@@ -471,35 +889,21 @@ func _preset_controls() -> Control:
 		_preset_pick.add_item(preset.name)
 	_preset_pick.item_selected.connect(func(i): _online_pick.disabled = i != 0)
 	box.add_child(_preset_pick)
-	var row := HBoxContainer.new()
-	var apply := Button.new()
-	apply.text = "양쪽 배치 / 장수 다시 뽑기"
-	apply.add_theme_font_size_override("font_size", 12)
-	apply.pressed.connect(_apply_preset)
-	row.add_child(apply)
-	var refresh := Button.new()
-	refresh.text = "기록 새로 읽기"
-	refresh.add_theme_font_size_override("font_size", 12)
-	refresh.pressed.connect(func(): _reload_online(_online_folder))
-	row.add_child(refresh)
-	var folder := Button.new()
-	folder.text = "기록 폴더"
-	folder.add_theme_font_size_override("font_size", 12)
-	folder.pressed.connect(_choose_online_folder)
+	var row := HFlowContainer.new()
+	row.add_child(_btn("양쪽 배치 / 장수 다시 뽑기", _apply_preset, 12))
+	row.add_child(_btn("기록 새로 읽기", func(): _reload_online(_online_folder), 12))
+	var folder := _btn("기록 폴더", _choose_online_folder, 12)
 	folder.visible = not OS.has_feature("mobile")      # 휴대폰은 파일 고르기 창이 없다 —— 동봉 표본만
 	row.add_child(folder)
 	box.add_child(row)
 	_online_pick = OptionButton.new()
 	_online_pick.tooltip_text = "아군으로 쓸 실제 온라인 편성입니다. 양쪽 배치를 누르면 PV 차이 10% 이내의 다른 기록 편성을 적군으로 고릅니다."
+	_online_pick.clip_text = true
+	_online_pick.custom_minimum_size.x = 100
 	box.add_child(_online_pick)
-	_online_status = Label.new()
-	_online_status.add_theme_font_size_override("font_size", 11)
+	_online_status = _lbl("", 11, COL_DIM)
 	_online_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_online_status.custom_minimum_size.y = 34
 	box.add_child(_online_status)
-	_pair_status = Label.new()
-	_pair_status.add_theme_font_size_override("font_size", 12)
-	box.add_child(_pair_status)
 	return box
 
 
@@ -551,6 +955,7 @@ func _apply_preset() -> void:
 			var record: Dictionary = _online.records[pair[i]]
 			for key in ["deck", "form", "tac", "morale", "equip"]:
 				side[cp][key] = record[key].duplicate() if record[key] is Array else record[key]
+			side[cp].sel = -1
 			_sync_side_controls(cp)
 			_fill_deck(cp)
 		_say("실제 온라인 편성 두 개를 PV 차이 10% 이내로 배치했습니다. 장비는 기록의 장착 여부를 바탕으로 자동 생성합니다.")
@@ -563,6 +968,7 @@ func _apply_preset() -> void:
 			return
 		for cp in ["A", "B"]:
 			side[cp].deck = a if cp == "A" else b
+			side[cp].sel = -1
 			_fill_deck(cp)
 			_set_tac(cp, Run.recommend_tac(side[cp].deck)[0])
 		_say("혼합 예시를 양쪽에 배치했습니다. 등급별 인원을 고치거나 선택 칸만 교체할 수 있습니다.")
@@ -582,113 +988,104 @@ func _update_pair_status() -> void:
 	var a := Decks.pv(side.A.deck)
 	var b := Decks.pv(side.B.deck)
 	var gap := 100.0 * absf(a - b) / maxf(1.0, maxf(a, b))
-	_pair_status.text = "현재 전력 PV  A %d : B %d · 차이 %.1f%%" % [a, b, gap]
-	_pair_status.modulate = Color("#e9bb7a") if gap > 10.0 else Color("#a4d9c4")
+	_pair_status.text = "전력 PV  A %d : B %d · 차이 %.1f%%" % [a, b, gap]
+	_pair_status.modulate = COL_WARN if gap > 10.0 else COL_OK
 
 
-func _mid_col() -> Control:
+# ───────── ③ 돌리기 · 결과 ─────────
+
+func _run_col() -> Control:
 	var v := VBoxContainer.new()
-	v.custom_minimum_size = Vector2(420, 0)
 	v.add_theme_constant_override("separation", 6)
-	var hr := HBoxContainer.new()
-	var back := Button.new()
-	back.text = "← 제목으로"
-	back.pressed.connect(_to_title)
-	hr.add_child(back)
-	var h := Label.new()
-	h.text = "  전투 실험실"
-	h.add_theme_color_override("font_color", Color("#d8b56a"))
-	h.add_theme_font_size_override("font_size", 20)
-	hr.add_child(h)
-	v.add_child(hr)
-	v.add_child(_share_controls())
-	v.add_child(_preset_controls())
-	var r := HBoxContainer.new()
-	var sl := Label.new()
-	sl.text = "시드"
-	r.add_child(sl)
-	seed_box = SpinBox.new()
-	seed_box.max_value = 999999
-	seed_box.value = 1
-	r.add_child(seed_box)
-	seed_rand = CheckBox.new()
-	seed_rand.text = "관전마다 새 시드"
-	seed_rand.button_pressed = true
-	r.add_child(seed_rand)
-	v.add_child(r)
-	# 전장 화풍 · 품질 (게임 설정과 같은 파일에 저장 —— 3D ↔ 2D 는 다음 관전부터)
-	var rs := HBoxContainer.new()
-	var stl := Label.new()
-	stl.text = "화풍"
-	rs.add_child(stl)
-	var style := OptionButton.new()
-	_style_btn = style
-	for nm in ["기본 3D", "수묵", "타입2 (전쟁삽화)", "점묘 (2D)"]:
-		style.add_item(nm)
-	style.selected = 2 if Settings.type2 else (1 if Settings.sumuk else (3 if Settings.dots else 0))
-	style.item_selected.connect(func(i):
-		Settings.sumuk = i == 1
-		Settings.type2 = i == 2
-		Settings.dots = i == 3
-		Settings.save_cfg()
-		view.apply_style())
-	rs.add_child(style)
-	var ql := Label.new()
-	ql.text = "  품질"
-	rs.add_child(ql)
-	var qual := OptionButton.new()
-	for nm in Settings.QUALITY_N:
-		qual.add_item(nm)
-	qual.selected = clampi(Settings.quality, 0, 2)
-	qual.item_selected.connect(func(i):
-		Settings.quality = i
-		Settings.apply()
-		Settings.apply_port(view.port)
-		Settings.save_cfg())
-	rs.add_child(qual)
-	var hint := Label.new()
-	hint.text = "  (3D↔2D 는 다음 관전부터)"
-	hint.add_theme_color_override("font_color", Color("#8a8f9a"))
-	rs.add_child(hint)
-	v.add_child(rs)
-	var r2 := HBoxContainer.new()
-	var watch := Button.new()
-	watch.text = "관전 ▶"
-	watch.pressed.connect(_watch)
-	r2.add_child(watch)
-	var gl := Label.new()
-	gl.text = "  판 수"
-	r2.add_child(gl)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 판 수
+	var r1 := HBoxContainer.new()
+	r1.add_child(_lbl("판 수", 14))
 	games_box = SpinBox.new()
 	games_box.min_value = 1
 	games_box.max_value = 1000
-	games_box.value = 50
-	r2.add_child(games_box)
-	var sim := Button.new()
-	sim.text = "시뮬 돌리기"
-	sim.pressed.connect(_sim)
-	r2.add_child(sim)
-	var sw := Button.new()
-	sw.text = "A ↔ B"
-	sw.pressed.connect(_swap)
+	games_box.value = 20
+	r1.add_child(games_box)
+	for g in GAMES:
+		var b := _btn(str(g), func(): games_box.value = g, 13, "%d판" % g)
+		b.custom_minimum_size.x = 40
+		r1.add_child(b)
+	v.add_child(r1)
+	# 큰 단추
+	var r2 := HBoxContainer.new()
+	_sim_btn = _btn("시뮬 ▶▶", _sim_or_stop, 17, "판 수만큼 돌려 승률 · 장수별 결과를 본다 (시드 칸부터 1씩 늘린다). 도는 중에 누르면 멈춘다")
+	_sim_btn.custom_minimum_size = Vector2(130, 40)
+	_sim_btn.add_theme_color_override("font_color", COL_A)
+	r2.add_child(_sim_btn)
+	var w := _btn("관전 ▶", _watch, 17, "한 판을 오른쪽 전투 화면으로 본다")
+	w.custom_minimum_size = Vector2(100, 40)
+	r2.add_child(w)
+	_again_btn = _btn("같은 시드로 다시", _again, 14, "마지막 시뮬 · 관전을 같은 시드로 다시 —— 한 가지만 바꾸고 누르면 같은 판끼리 견준다")
+	_again_btn.custom_minimum_size.y = 40
+	_again_btn.disabled = true
+	r2.add_child(_again_btn)
+	var sw := _btn("A ↔ B", _swap, 14, "양쪽 덱 · 강화 · 진형 · 작전 · 사기 · 장비를 바꾼다")
+	sw.custom_minimum_size.y = 40
 	r2.add_child(sw)
 	v.add_child(r2)
-	# 엔진 수치
+	# 시드
+	var r3 := HBoxContainer.new()
+	r3.add_child(_lbl("시드", 13, COL_DIM))
+	seed_box = SpinBox.new()
+	seed_box.max_value = 999999
+	seed_box.value = 1
+	r3.add_child(seed_box)
+	seed_rand = CheckBox.new()
+	seed_rand.text = "관전마다 새 시드"
+	seed_rand.button_pressed = true
+	seed_rand.add_theme_font_size_override("font_size", 13)
+	r3.add_child(seed_rand)
+	_pair_status = _lbl("", 13)
+	r3.add_child(_pair_status)
+	v.add_child(r3)
+	# 키트 스위치
+	_kit_all_box = CheckBox.new()
+	_kit_all_box.text = "불멸 · 초월 · 기인 키트 켜기 (실험실 안에서만)"
+	_kit_all_box.add_theme_font_size_override("font_size", 13)
+	_kit_all_box.tooltip_text = "게임에서는 꺼져 있는 불멸 · 초월 · 기인 키트(Q~P)와 강화를 이 창에서만 켠다. 나가면 원래대로"
+	_kit_all_box.toggled.connect(_set_kit_all)
+	v.add_child(_kit_all_box)
+	# 기준 (A/B 비교)
+	var r4 := HBoxContainer.new()
+	r4.add_child(_btn("이 결과를 기준으로", _pin_base, 13, "지금 결과를 기준으로 고정 —— 다음 결과마다 승률 · 길이 · 잔존 병력 차이를 보인다"))
+	r4.add_child(_btn("기준 지우기", func(): _base = {}; _base_lbl.text = "기준 없음", 13))
+	_base_lbl = _lbl("기준 없음", 12, COL_DIM)
+	_base_lbl.clip_text = true
+	_base_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r4.add_child(_base_lbl)
+	v.add_child(r4)
+	# 결과
+	out = RichTextLabel.new()
+	out.bbcode_enabled = true
+	out.selection_enabled = true
+	out.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	out.add_theme_font_size_override("normal_font_size", 13)
+	out.add_theme_font_size_override("bold_font_size", 13)
+	v.add_child(_panel(out))
+	out.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var r5 := HBoxContainer.new()
+	r5.add_child(_btn("결과 복사 (표)", _copy_result, 13, "결과표를 탭으로 나눈 글로 복사 —— 시트 · 메신저에 붙인다"))
+	r5.add_child(_btn("결과 지우기", func(): out.text = "", 13))
+	v.add_child(r5)
+	v.add_child(_fold("엔진 수치 (이 창에서만 —— 게임에는 그대로)", _knobs_box()))
+	var p := _panel(v)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return p
+
+
+func _knobs_box() -> Control:
 	var kp := VBoxContainer.new()
-	var kl := Label.new()
-	kl.text = "엔진 수치 (이 창에서만 —— 게임에는 그대로)"
-	kl.add_theme_font_size_override("font_size", 12)
-	kl.add_theme_color_override("font_color", Color("#8b93a6"))
-	kp.add_child(kl)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 4
 	for kn in KNOBS:
 		var cur := float(_kget(kn[2]))
 		_knob_def[kn[2]] = cur
-		var l := Label.new()
-		l.text = kn[0]
-		l.add_theme_font_size_override("font_size", 12)
-		grid.add_child(l)
+		grid.add_child(_lbl(kn[0], 12))
 		var sb := SpinBox.new()
 		sb.min_value = kn[3]
 		sb.max_value = kn[4]
@@ -698,7 +1095,7 @@ func _mid_col() -> Control:
 		_knob_box[kn[2]] = sb
 		grid.add_child(sb)
 	kp.add_child(grid)
-	var tg := HBoxContainer.new()
+	var tg := HFlowContainer.new()
 	for t in TOGGLES:
 		var c := CheckBox.new()
 		c.text = t[0]
@@ -709,19 +1106,7 @@ func _mid_col() -> Control:
 		c.toggled.connect(func(on): _kset(t[1], on))
 		tg.add_child(c)
 	kp.add_child(tg)
-	v.add_child(kp)
-	out = RichTextLabel.new()
-	out.bbcode_enabled = true
-	out.selection_enabled = true
-	out.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	out.add_theme_font_size_override("normal_font_size", 13)
-	out.add_theme_font_size_override("bold_font_size", 13)
-	v.add_child(out)
-	var cp := Button.new()
-	cp.text = "결과 복사"
-	cp.pressed.connect(func(): DisplayServer.clipboard_set(out.get_parsed_text()); _say("복사했다"))
-	v.add_child(cp)
-	return v
+	return kp
 
 
 ## 엔진 static 수치 읽기 · 쓰기 (클래스의 get/set 은 못 부른다)
@@ -777,12 +1162,12 @@ func _num(n) -> String:
 
 ## 지금 설정 (공유 글 · 전투 만들기가 같이 쓴다) —— 장비 · 자리는 시드와 덱에서 다시 만든다
 func _state(sd: int) -> Dictionary:
-	var st := {"seed": sd, "knobs": {}}
+	var st := {"seed": sd, "knobs": {}, "kit_all": _kit_all}
 	for k in _knob_def:
 		st.knobs[k] = _kget(k)
 	for cp in ["A", "B"]:
 		var s: Dictionary = side[cp]
-		st[cp] = {"deck": s.deck.duplicate(), "form": s.form, "tac": s.tac, "morale": int(s.morale), "equip": bool(s.equip)}
+		st[cp] = {"deck": s.deck.duplicate(), "form": s.form, "tac": s.tac, "morale": int(s.morale), "equip": bool(s.equip), "kit": s.kit.duplicate(true)}
 	return st
 
 
@@ -791,27 +1176,6 @@ func _bt(sd: int) -> Dictionary:
 
 
 # ───────── 공유 글 ─────────
-
-func _share_controls() -> Control:
-	var box := VBoxContainer.new()
-	var row := HBoxContainer.new()
-	var cp := Button.new()
-	cp.text = "공유 글 복사"
-	cp.tooltip_text = "양쪽 덱 · 진형 · 작전 · 사기 · 장비 · 시드 · 엔진 수치를 한 줄 글로 복사한다. 받은 사람이 「불러오기」하면 같은 전투"
-	cp.pressed.connect(_share_copy)
-	row.add_child(cp)
-	var ld := Button.new()
-	ld.text = "불러오기"
-	ld.tooltip_text = "아래 칸에 붙인 글을, 칸이 비었으면 클립보드의 글을 읽는다"
-	ld.pressed.connect(func(): _share_load(_paste.text if _paste.text.strip_edges() != "" else DisplayServer.clipboard_get()))
-	row.add_child(ld)
-	box.add_child(row)
-	_paste = LineEdit.new()
-	_paste.placeholder_text = "받은 공유 글 붙여넣기 (비우면 클립보드)"
-	_paste.clear_button_enabled = true
-	box.add_child(_paste)
-	return box
-
 
 func _share_text() -> String:
 	var st := _state(int(seed_box.value))
@@ -835,9 +1199,11 @@ func _share_load(text: String) -> bool:
 		_say("[color=#ff8878]불러오기 실패 —— %s[/color]" % d.err)
 		return false
 	var st: Dictionary = d.state
+	_set_kit_all(bool(st.get("kit_all", false)))      # 강화 칸을 거르기 전에 스위치부터
 	for cp in ["A", "B"]:
-		for key in ["deck", "form", "tac", "morale", "equip"]:
-			side[cp][key] = st[cp][key]
+		for key in ["deck", "form", "tac", "morale", "equip", "kit"]:
+			side[cp][key] = st[cp].get(key, {}) if key == "kit" else st[cp][key]
+		side[cp].sel = -1
 		_sync_side_controls(cp)
 		_fill_deck(cp)
 	for k in st.knobs:
@@ -852,6 +1218,8 @@ func _share_load(text: String) -> bool:
 	_expect = st.get("result", {})
 	_expect_sig = _sig(_state(int(st.seed)))
 	var msg := "공유 글을 불러왔다 —— 시드 %d · 「관전 ▶」으로 같은 전투" % st.seed
+	if _kit_all:
+		msg += " · 불멸 · 초월 · 기인 키트 켬"
 	if not _expect.is_empty():
 		msg += "\n보낸 사람 결과: " + Share.result_text(_expect)
 	for w in d.warn:
@@ -880,43 +1248,105 @@ func _ok() -> bool:
 	return true
 
 
-func _watch() -> void:
+func _watch(same_seed := false) -> void:
 	if not _ok(): return
-	if seed_rand.button_pressed:
+	if seed_rand.button_pressed and not same_seed:
 		seed_box.value = randi() % 1000000
-	var bt := _bt(int(seed_box.value))
-	_watch_sig = _sig(_state(int(seed_box.value)))
-	out.text = "관전 중 —— 시드 %d" % int(seed_box.value)
+	_last_action = "watch"
+	_last_seed = int(seed_box.value)
+	_again_btn.disabled = false
+	var bt := _bt(_last_seed)
+	_watch_sig = _sig(_state(_last_seed))
+	_say("관전 중 —— 시드 %d (끝나면 결과표가 바뀐다)" % _last_seed)
 	view.play(bt, false)
+
+
+func _sim_or_stop() -> void:
+	if _busy:
+		_cancel = true
+	else:
+		_sim()
+
+
+func _again() -> void:
+	match _last_action:
+		"watch":
+			seed_box.value = _last_seed
+			_watch(true)
+		"sim":
+			seed_box.value = _last_seed
+			_sim()
 
 
 func _sim() -> void:
 	if _busy or not _ok(): return
 	_busy = true
+	_cancel = false
+	_sim_btn.text = "멈춤 ■"
+	_last_action = "sim"
+	_again_btn.disabled = false
 	var n := int(games_box.value)
 	var s0 := int(seed_box.value)
+	_last_seed = s0
 	var res := []
 	var t0 := Time.get_ticks_msec()
 	for i in n:
+		if _cancel:
+			break
 		var bt := _bt(s0 + i)
 		res.append(Run.simulate(bt, [], Run.policy_for(bt)))
 		if i % 5 == 4:
-			out.text = "시뮬 %d / %d …" % [i + 1, n]
+			out.text = "시뮬 %d / %d …  (「멈춤 ■」으로 그만)" % [i + 1, n]
 			await get_tree().process_frame
-	_report(res, "시뮬 %d판 (시드 %d~%d, %.1f초)" % [n, s0, s0 + n - 1, (Time.get_ticks_msec() - t0) / 1000.0])
+	if not is_inside_tree():
+		return
+	_sim_btn.text = "시뮬 ▶▶"
 	_busy = false
+	if res.is_empty():
+		out.text = "시뮬을 멈췄다"
+		return
+	_report(res, "시뮬 %d판%s (시드 %d~%d, %.1f초)" % [res.size(), " · 멈춤" if res.size() < n else "", s0, s0 + res.size() - 1, (Time.get_ticks_msec() - t0) / 1000.0])
 
 
 func _swap() -> void:
 	var a: Dictionary = side.A
 	var b: Dictionary = side.B
-	for key in ["deck", "form", "tac", "morale", "equip"]:
+	for key in ["deck", "form", "tac", "morale", "equip", "kit"]:
 		var x = a[key]
 		a[key] = b[key]
 		b[key] = x
 	for cp in ["A", "B"]:
+		side[cp].sel = -1
 		_fill_deck(cp)
 		_sync_side_controls(cp)
+
+
+func _pin_base() -> void:
+	if _cur.is_empty():
+		_say("기준으로 삼을 결과가 아직 없다 —— 먼저 시뮬 · 관전")
+		return
+	_base = _cur.duplicate()
+	_base_lbl.text = "기준: %s · 승률 %d%% · %.1f턴" % [_base.title, roundi(_base.wr), _base.turns]
+	_say("이 결과를 기준으로 고정했다 —— 한 가지를 바꾸고 「같은 시드로 다시」를 누르면 차이가 보인다")
+
+
+func _copy_result() -> void:
+	DisplayServer.clipboard_set(_plain if _plain != "" else out.get_parsed_text())
+	_say("결과표를 복사했다 (탭 구분)")
+
+
+## 강화 칸 글 —— ["q","w"] → "QW"
+func _ups_text(v) -> String:
+	var t := ""
+	if v is Array:
+		for s in v:
+			t += str(Kit.SLOT_N.get(str(s), str(s)))
+	return t
+
+
+func _setup_text(cp: String) -> String:
+	var s: Dictionary = side[cp]
+	return "%s · %s · 사기 %d%s" % [DB.FORM[s.form].n if DB.FORM.has(s.form) else s.form, s.tac, int(s.morale), " · 장비" if s.equip else ""]
 
 
 func _report(rs: Array, title: String) -> void:
@@ -934,27 +1364,55 @@ func _report(rs: Array, title: String) -> void:
 		for u in r.roster:
 			tot[u.camp][0] += maxf(0.0, float(u.left))
 			tot[u.camp][1] += float(u.max)
-			var e: Dictionary = units.get(u.key, {"name": u.name, "tier": u.tier, "tag": u.tag, "camp": u.camp, "line": u.line,
-				"dmg": 0.0, "taken": 0.0, "heal": 0.0, "kills": 0.0, "mdmg": 0.0, "alive": 0.0})
+			var e: Dictionary = units.get(u.key, {"id": str(u.id), "name": u.name, "tier": u.tier, "tag": u.tag, "camp": u.camp, "line": u.line, "max": float(u.max),
+				"kit": _ups_text(u.get("kit", [])), "dmg": 0.0, "taken": 0.0, "heal": 0.0, "kills": 0.0, "mdmg": 0.0, "alive": 0.0, "left": 0.0, "blk": 0.0, "rout": 0.0})
 			e.dmg += u.dmg; e.taken += u.get("taken", 0); e.heal += u.heal; e.kills += u.kills; e.mdmg += u.mdmg
+			e.left += maxf(0.0, float(u.left)); e.blk += float(u.get("blk", 0))
 			e.alive += 1.0 if u.alive else 0.0
+			e.rout += 1.0 if (not u.alive and float(u.left) > 0.0) else 0.0      # 병력이 남은 채 쓰러짐 = 패주
 			units[u.key] = e
 		for cp in ["A", "B"]:
 			left[cp] += tot[cp][0] / maxf(1.0, tot[cp][1])
+	var wr := 100.0 * w / n
+	_cur = {"title": title.split(" (")[0], "wr": wr, "turns": turns / n, "la": 100.0 * left.A / n, "lb": 100.0 * left.B / n, "n": n}
+	var wc := COL_OK if wr >= 55 else (COL_B if wr <= 45 else COL_WARN)
 	var t := "[b]%s[/b]\n" % title
-	t += "아군 승률 [b]%d%%[/b] (%d승 %d무 %d패) · 평균 길이 %.1f턴\n" % [roundi(100.0 * w / n), w, d, n - w - d, turns / n]
-	t += "평균 잔존 병력 —— 아군 %d%% · 적군 %d%%\n\n" % [roundi(100 * left.A / n), roundi(100 * left.B / n)]
+	t += "[font_size=22][color=#%s]아군 승률 %d%%[/color][/font_size]  (%d승 %d무 %d패) · 평균 %.1f턴 · 잔존 병력 아군 %d%% : 적군 %d%%\n" % [
+		wc.to_html(false), roundi(wr), w, d, n - w - d, turns / n, roundi(_cur.la), roundi(_cur.lb)]
+	_plain = "%s\n아군 승률\t%d%%\t%d승 %d무 %d패\t평균 %.1f턴\t잔존 아군 %d%%\t적군 %d%%\n" % [title, roundi(wr), w, d, n - w - d, turns / n, roundi(_cur.la), roundi(_cur.lb)]
+	if not _base.is_empty():
+		var dw: float = wr - _base.wr
+		t += "[color=#%s]기준(%s) 대비 —— 승률 %+d%%p · 길이 %+.1f턴 · 잔존 아군 %+d%%p · 적군 %+d%%p[/color]\n" % [
+			(COL_OK if dw > 0 else (COL_B if dw < 0 else COL_DIM)).to_html(false), _base.title, roundi(dw), _cur.turns - _base.turns, roundi(_cur.la - _base.la), roundi(_cur.lb - _base.lb)]
+		_plain += "기준 대비\t승률 %+d%%p\t길이 %+.1f턴\n" % [roundi(dw), _cur.turns - _base.turns]
+	t += "\n"
+	var heads := ["장수", "강화", "자리", "준피해", "몫", "받은피해", "막힘", "격파", "남은병력", "생존", "패주"]
 	for cp in ["A", "B"]:
 		var ks := units.keys().filter(func(k): return units[k].camp == cp)
 		var sum_dmg := 0.0
 		for k in ks: sum_dmg += units[k].dmg
 		ks.sort_custom(func(a, b): return units[a].dmg > units[b].dmg)
-		t += "[color=%s][b]%s[/b][/color]\n" % ["#d8b56a" if cp == "A" else "#e07a6a", "아군" if cp == "A" else "적군"]
-		t += "[table=8][cell][b]장수[/b][/cell][cell][b]병종[/b][/cell][cell][b]자리[/b][/cell][cell][b]준 피해[/b][/cell][cell][b]몫[/b][/cell][cell][b]받은 피해[/b][/cell][cell][b]격파[/b][/cell][cell][b]생존[/b][/cell]"
+		t += "[color=#%s][b]%s[/b][/color]  [color=#8b93a6]%s[/color]\n" % [(COL_A if cp == "A" else COL_B).to_html(false), "아군" if cp == "A" else "적군", _setup_text(cp)]
+		t += "[table=%d]" % heads.size()
+		for hd in heads:
+			t += "[cell][color=#8b93a6]%s[/color]  [/cell]" % hd
+		_plain += "%s\t%s\n%s\n" % ["아군" if cp == "A" else "적군", _setup_text(cp), "\t".join(heads)]
 		for k in ks:
 			var e: Dictionary = units[k]
-			t += "[cell][color=#%s]%s[/color]  [/cell][cell]%s  [/cell][cell]%s  [/cell][cell]%s  [/cell][cell]%d%%  [/cell][cell]%s  [/cell][cell]%.1f  [/cell][cell]%d%%[/cell]" % [
-				DB.TIER[int(e.tier)].c.to_html(false), e.name, e.tag, e.line, _num(e.dmg / n), roundi(100 * e.dmg / maxf(1, sum_dmg)),
-				_num(e.taken / n), e.kills / n, roundi(100 * e.alive / n)]
+			var tname: String = DB.tier_name(e.id) if DB.C.has(e.id) else DB.TIER[int(e.tier)].n
+			var col: Color = DB.tier_color(e.id) if DB.C.has(e.id) else DB.TIER[int(e.tier)].c
+			var lp := roundi(100.0 * e.left / maxf(1.0, e.max * n))
+			var cells := ["[color=#%s]%s[/color]" % [col.to_html(false), e.name],      # 등급은 글자색
+				"[color=#ffd257]◆%s[/color]" % e.kit if e.kit != "" else "-",
+				"%s %s" % [e.tag, e.line], _num(e.dmg / n), "%d%%" % roundi(100 * e.dmg / maxf(1, sum_dmg)),
+				_num(e.taken / n), _num(e.blk / n) if e.blk > 0 else "-", "%.1f" % (e.kills / n),
+				"%d%%" % lp, "%d%%" % roundi(100 * e.alive / n),
+				("[color=#e9bb7a]%d%%[/color]" % roundi(100 * e.rout / n)) if e.rout > 0 else "-"]
+			for c in cells:
+				t += "[cell]%s  [/cell]" % c
+			_plain += "%s %s\t%s\t%s·%s\t%d\t%d%%\t%d\t%d\t%.1f\t%d\t%d%%\t%d%%\n" % [tname, e.name, e.kit if e.kit != "" else "-", e.tag, e.line,
+				roundi(e.dmg / n), roundi(100 * e.dmg / maxf(1, sum_dmg)), roundi(e.taken / n), roundi(e.blk / n), e.kills / n,
+				roundi(e.left / n), roundi(100 * e.alive / n), roundi(100 * e.rout / n)]
 		t += "[/table]\n\n"
+	t += "[color=#8b93a6]강화 ◆ = 강화한 칸 · 막힘 = 내 피해 중 적 갑옷 · 결계에 막힌 몫(근사) · 남은 병력 = 판 평균 (최대 대비) · 패주 = 병력이 남은 채 무너진 판[/color]"
 	out.text = t
