@@ -1,23 +1,26 @@
 extends RefCounted
 ## 전투 실험실 공유 글 (11/28 사용자: 실험실을 다른 PC 에서도 · 만든 대결을 주고받게)
 ## 형식: "솔국지실험:" + base64url(gzip(JSON)) —— 메신저에 붙여도 한 줄
-## JSON = {v: 형식 번호, ver: 게임 버전, seed, a/b: {d: [카드 id], f: 진형, t: 작전, m: 사기, e: 장비 0/1, u: {카드 id: [강화 칸]}(있으면)}, k: {엔진 수치}, ka: 1(불멸 · 초월 · 기인 키트 켬), r: 결과(있으면)}
+## JSON = {v: 형식 번호, ver: 게임 버전, seed, a/b: {d: [카드 id], f: 진형, m: 사기, e: 장비 0/1, u: {카드 id: [강화 칸]}(있으면)}, k: {엔진 수치}, ka: 1(불멸 · 초월 · 기인 키트 켬), r: 결과(있으면)}
 ## 11/28 키트 강화(u) · 키트 스위치(ka) —— 없으면 강화 없음 · 끔 (옛 글도 그대로 읽힌다). 강화는 전투 정책 policy["kit"] 로 들어간다 (side_dict → Run.policy_for)
+## 11/29 사용자 "작전은 없으니 삭제" —— 글에 작전(t)을 싣지 않고, 옛 글의 t 는 읽지 않는다. 전투에는 게임과 같은 값 TAC 를 넘긴다
+##   (게임: 사람의 Run.tac 은 기본값 「균형」 그대로 —— 고르는 화면 · 명령이 없다. 온라인 대전 양쪽이 사람이라 「균형」)
 ## 장비 · 자리는 시드와 덱에서 다시 만든다 (Run.bot_equip · DB.auto_place) —— 같은 버전 · 같은 글이면 같은 전투
 
 const Kit := preload("res://scripts/kit.gd")      # 장수 키트 (class_name 없이)
 const PREFIX := "솔국지실험:"
 const FORMAT := 1
 const B64 := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+const TAC := "균형"      # 11/29 작전 없앰 —— 게임의 사람 쪽 기본값 (Run.tac)
 const FORMS := ["eorin", "hagik", "bongsi", "anwol", "bangwon", "anhaeng", "chuhaeng", "jangsa"]
 
 
-## st = {seed, A: {deck, form, tac, morale, equip, kit: {카드: [칸]} (없어도 된다)}, B: …, knobs: {}, kit_all: bool (없어도 된다), result: {} (없어도 된다)}
+## st = {seed, A: {deck, form, morale, equip, kit: {카드: [칸]} (없어도 된다)}, B: …, knobs: {}, kit_all: bool (없어도 된다), result: {} (없어도 된다)}
 static func encode(st: Dictionary) -> String:
 	var j := {"v": FORMAT, "ver": Changelog.version(), "seed": int(st.seed), "k": st.get("knobs", {})}
 	for cp in ["A", "B"]:
 		var s: Dictionary = st[cp]
-		j[cp.to_lower()] = {"d": s.deck.duplicate(), "f": s.form, "t": s.tac, "m": int(s.morale), "e": 1 if s.equip else 0}
+		j[cp.to_lower()] = {"d": s.deck.duplicate(), "f": s.form, "m": int(s.morale), "e": 1 if s.equip else 0}
 		var u := clean_kit(s.get("kit", {}), s.deck)
 		if not u.is_empty():
 			j[cp.to_lower()]["u"] = u
@@ -72,8 +75,7 @@ static func decode(text: String) -> Dictionary:
 			else:
 				out.missing.append(str(k))
 		var form := str(s.get("f", "eorin"))
-		var tac := str(s.get("t", ""))
-		st[cp] = {"deck": deck, "form": form if form in FORMS else "eorin", "tac": tac if Run.TACS.has(tac) else "균형",
+		st[cp] = {"deck": deck, "form": form if form in FORMS else "eorin",      # 옛 글의 작전(t)은 버린다
 			"morale": clampi(int(s.get("m", 100)), 10, 150), "equip": int(s.get("e", 1)) != 0, "kit": clean_kit(s.get("u", {}), deck)}
 	if j.get("r") is Dictionary:
 		st["result"] = j.r
@@ -92,7 +94,7 @@ static func battle(st: Dictionary, sd: int) -> Dictionary:
 
 static func side_dict(s: Dictionary, r: RandomNumberGenerator) -> Dictionary:
 	var cards := DB.auto_place(s.deck, s.form)
-	return {"cards": cards, "form": s.form, "morale": s.morale, "tac": s.tac,
+	return {"cards": cards, "form": s.form, "morale": s.morale, "tac": TAC,
 		"equip": Run.bot_equip(cards, p_idx(s.deck), r) if s.equip else [], "kit": clean_kit(s.get("kit", {}), s.deck)}
 
 

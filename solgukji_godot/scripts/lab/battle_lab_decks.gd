@@ -1,5 +1,6 @@
 extends RefCounted
 ## 실험실 편성 도구. 온라인 기록은 실제 카드만 복원하며 누락 카드를 임의 대체하지 않는다.
+const Kit := preload("res://scripts/kit.gd")      # 장수 키트 (class_name 없이)
 const ARCHIVE := "res://data/battle_lab_online.json"
 const ONLINE_DIR := "user://playlog_online"
 const GRADES := [8, 7, 6, 99, 5, 4, 3, 2, 1]
@@ -96,17 +97,16 @@ static func _restore(raw: Dictionary, index: Dictionary) -> Dictionary:
 		if not index.has(key):
 			return {}
 		deck.append(index[key])
-	var form := str(raw.get("form", "eorin"))
-	var tac := str(raw.get("tac", "균형"))
+	var form := str(raw.get("form", "eorin"))      # 11/29 작전은 게임에서 없어졌다 —— 기록의 tac 은 읽지 않는다
 	return {"deck": deck, "form": form if DB.FORM.has(form) else "eorin",
-		"tac": tac if tac in Run.TACS else "균형", "morale": clampi(int(raw.get("morale", 100)), 10, 150),
+		"morale": clampi(int(raw.get("morale", 100)), 10, 150),
 		"equip": int(raw.get("equip", 0)) > 0, "day": int(raw.get("day", 0)), "origin": str(raw.get("origin", "온라인 기록"))}
 
 static func _append(raw: Dictionary, records: Array, seen: Dictionary, index: Dictionary) -> bool:
 	var record := _restore(raw, index)
 	if record.is_empty():
 		return false
-	var signature := JSON.stringify([record.deck, record.form, record.tac, record.morale, record.equip])
+	var signature := JSON.stringify([record.deck, record.form, record.morale, record.equip])
 	if not seen.has(signature):
 		seen[signature] = true
 		records.append(record)
@@ -148,7 +148,7 @@ static func load_online(folder := ONLINE_DIR, use_archive := true) -> Dictionary
 						continue
 					var snapshot: Dictionary = raw.duplicate(true)
 					var prefix := "foe_" if side == "foe" else ""
-					for property in ["form", "tac", "morale", "equip"]:
+					for property in ["form", "morale", "equip"]:
 						snapshot[property] = event.get(prefix + property, 100 if property == "morale" else (0 if property == "equip" else ""))
 					snapshot["day"] = event.get("day", 0)
 					if not _append(snapshot, records, seen, index):
@@ -185,3 +185,77 @@ static func match_online(records: Array, rng: RandomNumberGenerator, anchor := -
 	if pairs.is_empty():
 		return []
 	return pairs[rng.randi_range(0, pairs.size() - 1)]
+
+
+## 11/29 최근 온라인 실제 덱 —— 기록 폴더의 battle_start(pvp · tour) 양쪽을 새것부터 (같은 덱 · 진형은 한 번). 키트 강화(kit · foe_kit)도 싣는다
+## 돌려주는 값: [{deck, form, morale, equip, kit, day, room, kind, ts, human}]
+static func load_recent(folder: String, limit := 60) -> Array:
+	var index := _card_index()
+	var rows := []
+	var dir := DirAccess.open(folder)
+	if dir == null:
+		return rows
+	var names := Array(dir.get_files()).filter(func(n): return str(n).ends_with(".jsonl"))
+	names.sort()
+	names.reverse()
+	var seen := {}
+	for name_ in names.slice(0, 40):
+		var file := FileAccess.open(folder.path_join(name_), FileAccess.READ)
+		if file == null:
+			continue
+		var parts := str(name_).get_basename().split("_")
+		var room := parts[2] if parts.size() >= 3 else str(name_).get_basename()
+		var found := []
+		while not file.eof_reached():
+			var line := file.get_line()
+			if not line.contains("battle_start"):
+				continue
+			var event = JSON.parse_string(line)
+			if not (event is Dictionary) or event.get("ev") != "battle_start" or event.get("kind") not in ["pvp", "tour"]:
+				continue
+			for side in ["me", "foe"]:
+				if side == "foe" and bool(event.get("foe_hidden", false)):
+					continue
+				if not (event.get(side) is Dictionary):
+					continue
+				var raw: Dictionary = (event[side] as Dictionary).duplicate(true)
+				var prefix := "foe_" if side == "foe" else ""
+				raw["form"] = event.get(prefix + "form", "eorin")
+				raw["morale"] = event.get(prefix + "morale", 100)
+				raw["equip"] = event.get(prefix + "equip", 0)
+				var rec := _restore(raw, index)
+				if rec.is_empty():
+					continue
+				var kit = event.get(prefix + "kit", {})
+				rec["kit"] = {}
+				if kit is Dictionary:
+					for k in kit:
+						if rec.deck.has(str(k)):
+							rec.kit[str(k)] = Kit.ups_of(kit, str(k))
+				rec["room"] = room
+				rec["kind"] = str(event.get("kind"))
+				rec["ts"] = float(event.get("ts", 0.0))
+				rec["human"] = side == "me" or bool(event.get("foe_human", false))
+				found.append(rec)
+		found.reverse()
+		for rec in found:
+			var sorted_deck: Array = rec.deck.duplicate()
+			sorted_deck.sort()
+			var sig := JSON.stringify([sorted_deck, rec.form])
+			if seen.has(sig):
+				continue
+			seen[sig] = true
+			rows.append(rec)
+	rows.sort_custom(func(a, b): return a.ts > b.ts)
+	return rows.slice(0, limit)
+
+
+## 서버 · 게임이 쓰는 기록 폴더 후보 —— 이 실행의 user:// 다음, PC 면 Godot 기본 사용자 폴더(app_userdata/<게임 이름>)도
+static func recent_folders() -> Array:
+	var out := [ONLINE_DIR]
+	if not OS.has_feature("mobile"):
+		var nm := str(ProjectSettings.get_setting("application/config/name", ""))
+		var g := OS.get_data_dir().path_join("Godot/app_userdata").path_join(nm).path_join("playlog_online")
+		if ProjectSettings.globalize_path(ONLINE_DIR).simplify_path() != g.simplify_path():
+			out.append(g)
+	return out
