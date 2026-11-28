@@ -262,7 +262,7 @@ func _check_cooldown() -> void:
 
 # ───────── 5) 105칸 ─────────
 
-## 그 칸의 강화가 나올 만한 편성들 —— [A 덱, B 덱, A 사기, B 사기]. 차례로 해 본다
+## 그 칸의 강화가 나올 만한 편성들 —— [A 덱, B 덱, A 사기, B 사기, (그 판만 더 볼 씨앗)]. 차례로 해 본다
 func _scenes(k: String, slot: String) -> Array:
 	var foe_std := _deck("c192" if k != "c192" else "c195", 2)                    # 불멸 여덟(모두 고유기) + 상태이상을 거는 신화
 	var foe_heal := _deck("c190" if k != "c190" else "c194", 4, 7, ["c195" if k != "c195" else "c192"])      # 씻어 주는 유비 + 불 · 혼란
@@ -279,6 +279,11 @@ func _scenes(k: String, slot: String) -> Array:
 		[_deck(k, 1), foe_wash, 100.0, 100.0],        # 상태이상을 자꾸 씻는 적 (대현량사)
 		[_deck(k, 3, 7, ["c195" if k != "c195" else "c187"]), foe_spear, 100.0, 100.0],      # 아군에 불을 지르는 신화가 함께 (순풍)
 		[_deck(k, 0), _deck("", 0, 6), 100.0, 100.0],      # 11/27 한 등급 아래(초월) 적 —— 고유기로 무너뜨리는 판 (여포 난무). 술사 삭제로 7급 풀 · 병종이 바뀌어 위 판들(창병 적 편성)에서 여포가 고유기로 적을 무너뜨리지 못했다
+		# 11/29 아래 세 판 —— 전투 피해를 크게 올린 뒤(Battle.atk_up 2.125 · dot_up 1.7 · 신화 병력 배율 1.0 · rout_keep 0.5) 위 판들이 평균 11 ~ 12초로 짧아져
+		#   첫 고유기(16초 안팎)가 거의 안 나왔다. 고유기 강화(r) · 오래 버텨야 하는 강화(오하아몽 20초)를 볼 수 있게 오래 가는 판을 더한다
+		[DB.auto_place([k], "eorin"), DB.auto_place(["c177" if DB.person(k) != DB.person("c177") else "c178"], "eorin"), 100.0, 100.0],      # 신화 한 명과 맞대결 (평균 20 ~ 47초) —— 동탁 겁화 · 제갈량 팔문 · 순욱 청류 · 여몽 오하아몽
+		[_deck(k, 0, 6), _deck("", 0, 6), 100.0, 100.0, [3, 9]],      # 초월끼리 맞붙는 판 (평균 28 ~ 32초) —— 순욱 청류 · 초월 · 기인 고유기 강화. 화웅 관동 제후의 공포(고유기로 무너뜨림)는 20판에 2번이라 씨앗 3 · 9 를 더 본다
+		[_deck(k, 0), _deck("", 0, 7), 100.0, 100.0, [11, 33, 39]],      # 신화 없는 불멸 적 (평균 16초) —— 여포 난무(고유기로 적을 무너뜨림). 고유기가 40판에 5번이라 이 판만 씨앗 11 · 33 · 39 를 더 본다
 	]
 	return out
 
@@ -343,8 +348,8 @@ func _check_cells(myths: Array, only: String) -> void:
 			var where := ""
 			var scs := _scenes(k, slot)
 			for si in scs.size():
-				for sd in [5, 17, 29, 6, 41, 53, 67, 109]:      # 11/28 씨앗 41 · 53 · 67 —— 사기 일원화 · 피해 ×1.28(docs/사기_피해_조정_1128.md) 뒤 허저 호치 · 감녕 수적의 왕이 네 씨앗에 안 걸렸다. 11/28 씨앗 6 —— 병종 상성을 없애자(docs/상성_제거_1128.md) 허저 호치(고유기로 무너뜨림)가 판 8 에서 40판 14번으로 줄어 세 씨앗에 안 걸렸다 11/28 씨앗 109 —— 창병 카드 공 ×1.25 · 방 ×0.88 뒤 제갈량 팔문(혼란이 풀릴 때까지 맞은 앞줄이 살아 있어야 한다)이 일곱 씨앗에 안 걸렸다 (씨앗 79 ~ 157 중 109 · 편성 2 에서 1번)
-					var sc: Array = scs[si]
+				var sc: Array = scs[si]
+				for sd in [5, 17, 29, 6, 41, 53, 67, 109] + (sc[4] if sc.size() > 4 else []):      # 11/28 씨앗 41 · 53 · 67 —— 사기 일원화 · 피해 ×1.28(docs/사기_피해_조정_1128.md) 뒤 허저 호치 · 감녕 수적의 왕이 네 씨앗에 안 걸렸다. 11/28 씨앗 6 —— 병종 상성을 없애자(docs/상성_제거_1128.md) 허저 호치(고유기로 무너뜨림)가 판 8 에서 40판 14번으로 줄어 세 씨앗에 안 걸렸다 11/28 씨앗 109 —— 창병 카드 공 ×1.25 · 방 ×0.88 뒤 제갈량 팔문(혼란이 풀릴 때까지 맞은 앞줄이 살아 있어야 한다)이 일곱 씨앗에 안 걸렸다 (씨앗 79 ~ 157 중 109 · 편성 2 에서 1번)
 					var res: Array = _run(sc[0], sc[1], _pol({k: [slot]}), sd, sc[2], sc[3])
 					runs += 1
 					var r: Dictionary = res[0]
@@ -591,33 +596,44 @@ func _check_immortal_rules(ims: Array) -> void:
 func _check_immortal_events() -> void:
 	var a := _deck("L38", 0)
 	var b := _deck("s07", 2)
-	var res: Array = _run(a, b, _pol({"L38": ["w", "r"]}, {"s07": ["q"]}), 101)
-	var r: Dictionary = res[0]
-	var ka: String = res[1]["A:L38"]
-	var kb: String = res[1]["B:s07"]
-	var sk := {ka: 0, kb: 0}
-	var ul := {ka: 0, kb: 0}
-	var pn := {ka: 0, kb: 0}
+	# 11/29 씨앗 101 하나만 보던 것 —— 전투 피해를 크게 올린 뒤 판이 짧아져(11초 안팎) 그 판에 고유기가 안 나왔다. 고유기가 나온 첫 씨앗의 판으로 본다
+	var r: Dictionary
+	var ka := ""
+	var kb := ""
+	var sk := {}
+	var ul := {}
+	var pn := {}
 	var bad := 0
-	for e in r.ev:
-		var who := str(e.get("a", ""))
-		if not sk.has(who) or e.has("kup"):
-			continue
-		match str(e.get("fx", "")):
-			"skill":
-				if e.has("slot"):
-					sk[who] += 1
-					var want: bool = (who == ka and str(e.slot) == "w") or (who == kb and str(e.slot) == "q")
-					if bool(e.get("up", false)) != want:
-						bad += 1
-			"ult":
-				if str(e.get("slot", "")) == "r":
-					ul[who] += 1
-					if bool(e.get("up", false)) != (who == ka):
-						bad += 1
-			"passive":
-				if str(e.get("slot", "")) == "p":
-					pn[who] += 1
+	for sd in [101, 5, 17, 29, 6, 41, 53, 67, 109]:
+		var res: Array = _run(a, b, _pol({"L38": ["w", "r"]}, {"s07": ["q"]}), sd)
+		r = res[0]
+		ka = res[1]["A:L38"]
+		kb = res[1]["B:s07"]
+		sk = {ka: 0, kb: 0}
+		ul = {ka: 0, kb: 0}
+		pn = {ka: 0, kb: 0}
+		bad = 0
+		for e in r.ev:
+			var who := str(e.get("a", ""))
+			if not sk.has(who) or e.has("kup"):
+				continue
+			match str(e.get("fx", "")):
+				"skill":
+					if e.has("slot"):
+						sk[who] += 1
+						var want: bool = (who == ka and str(e.slot) == "w") or (who == kb and str(e.slot) == "q")
+						if bool(e.get("up", false)) != want:
+							bad += 1
+				"ult":
+					if str(e.get("slot", "")) == "r":
+						ul[who] += 1
+						if bool(e.get("up", false)) != (who == ka):
+							bad += 1
+				"passive":
+					if str(e.get("slot", "")) == "p":
+						pn[who] += 1
+		if int(ul[ka]) + int(ul[kb]) > 0:
+			break
 	var rk := {}
 	for u in r.roster:
 		if u.has("kit"):
