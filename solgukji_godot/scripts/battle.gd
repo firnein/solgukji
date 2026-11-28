@@ -108,6 +108,12 @@ static var virtue_enabled := true    # 인덕 계열 켜기 (치료 · 분발 ·
 ## 창병 = 벽(도발 · 피해는 낮게) · 기병 = 첫 돌격 · 궁병 = 엄호받는 화력 · 도적 = 후열 암살 · 고유기 끊기
 ## 책사 = 범위 책략 화력 · 유생 = 치료 전담 · 모사 = 사기 깎기 (11/27 사용자: 상태이상 전담 술사는 없앴다 —— 장수는 책사 · 유생 · 모사로 옮김)
 static var tag_roles := true
+## 11/29 사용자 "회피 같은 거는 특기나 스킬 쪽에 묻어야지 저런 식으로 히든 요소로 들어가면 안 됨" —— 병종이면 저절로 붙던 숨은 효과를 끈다 (docs/숨은효과_제거_1129.md).
+##   도적 물리 45% 회피 · 창병 70% 반격(둘 다 병종 시너지 cap —— 10/30 시너지를 끈 뒤로는 이미 죽은 길) · 도적이 맞히면 상대 고유기 게이지 −5 · 기술 충전 −0.15 · 키트 기술 대기 +0.3초.
+##   그 몫은 키트 칸 P 의 보이는 수치(data/kit.json p.m —— dodge 회피 · jam 교란)로 일부 장수에게만. true 면 예전 그대로
+const HIDDEN_CLASS_ON := false
+static var hidden_class_on := HIDDEN_CLASS_ON
+const JAM_CHARGE := 0.03      # 교란(jam) 1점마다 깎는 기술 충전 (옛 도적 5 → 0.15 와 같은 비)
 static var sk_split := true      # 11/23 사용자: 기술마다 충전 따로 (끄면 11/3 방식: 하나를 나눠 쓴다)
 static var sk_rotate := true     # 11/23 기술 고르기 —— 조건 맞는 기술 중 덜 쓴 것을 노리고 그 비용까지 기다린다 (끄면 예전: 앞에서부터 비용 되는 첫 기술)
 ## 11/6 밸런스: 기병 3장 덱 30% → 돌격 뒤 배율 0.8 → 0.9 · 전체 0.9 → 1.0, 책략계 피격 감면(int_guard)은 방어 통합으로 대신
@@ -537,6 +543,11 @@ func mk_unit(cid: String, slot_info: Dictionary, camp: String, morale: float, sl
 			for g in ps.groups:
 				if g.name == kp and _trait_on(g, camp):
 					u.kit_p = kp
+	if kon:      # 11/29 키트 칸 P 의 보이는 수치 (data/kit.json p.m —— 회피 dodge · 교란 jam. 글은 p.d 에 적혀 있다 · 배율 없이 그대로)
+		var pm = Kit.cell(cid, "p").get("m")
+		if pm is Dictionary:
+			for k in pm:
+				u.m[k] = u.m.get(k, 0.0) + float(pm[k])
 	# 11/3 특기 점검 (tests/trait_probe): 수엄칠군(drown)을 가진 관우에게 수몰을 거는 수단이 없어, 아군에 수공 장수가 없으면 한 번도 발동하지 않았다.
 	# 설명대로 "자신의 수공이 칠군을 잠근다" —— 스스로 맞힐 때 수몰을 건다
 	if u.m.get("drown", 0.0) > 0 and u.m.get("soak", 0.0) <= 0 and _trait_on({"attr": "수공"}, camp):
@@ -1349,7 +1360,11 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	_mu_pre = 1.0
 	var rpre := _rp_pre     # 11/28 점검 —— 실시간 엔진이 넘긴 옛 병종 배율 몫 (돌격 cav_charge · 책략계 원거리 병종 차)
 	_rp_pre = 1.0
-	if d.caps.has("도적") and d.c.tag == "도적" and rng.randf() < 0.45:
+	if hidden_class_on and d.caps.has("도적") and d.c.tag == "도적" and rng.randf() < 0.45:
+		L("mo", "%s 몸을 틀어 흘려냈다" % ga(nm(d)), {"fx": "dodge", "a": a.key, "f": d.key})
+		return
+	var dg := mv(d, "dodge")      # 11/29 보이는 회피 —— 키트 칸 P 수치 (data/kit.json p.m.dodge)
+	if dg > 0.0 and not a.countering and rng.randf() < dg:
 		L("mo", "%s 몸을 틀어 흘려냈다" % ga(nm(d)), {"fx": "dodge", "a": a.key, "f": d.key})
 		return
 	var A := eff(a, "atk")
@@ -1399,13 +1414,14 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 		shared = float(sh_to[0].amt) * sh_to.size()
 		loss -= shared
 		stats.dmg += shared      # 분담한 몫도 받은 피해 합계에 (맞은 부대 n + 분담 sh = 원래 피해)
-	if tag_roles and a.c.tag == "도적" and not a.countering:      # 도적 —— 맞힌 적의 고유기 게이지 · 기술 충전을 깎는다
-		d.gauge = maxf(0.0, d.gauge - ROLE.rogue_gauge)
+	var jam: float = ROLE.rogue_gauge if (hidden_class_on and tag_roles and a.c.tag == "도적") else mv(a, "jam")      # 11/29 숨은 도적 효과는 끔 —— 보이는 교란(키트 칸 P 의 jam)만
+	if jam > 0.0 and not a.countering:      # 교란 —— 맞힌 적의 고유기 게이지 · 기술 충전을 깎는다
+		d.gauge = maxf(0.0, d.gauge - jam)
 		if not d.sk_ch.is_empty():
 			for jj in d.sk_ch.size():      # 따로 충전이면 기술마다 깎는다
-				d.sk_ch[jj] = maxf(0.0, d.sk_ch[jj] - ROLE.rogue_charge)
+				d.sk_ch[jj] = maxf(0.0, d.sk_ch[jj] - jam * JAM_CHARGE)
 		if _kt != null and d.kit != null:
-			_kt.rogue_hit(d)      # 11/27 키트 장수는 충전이 없다 —— 재사용 대기가 조금 밀린다
+			_kt.rogue_hit(d, jam / ROLE.rogue_gauge)      # 11/27 키트 장수는 충전이 없다 —— 재사용 대기가 조금 밀린다
 	var assists := []
 	if shield_enabled:      # 11/9 깎기 기여 기록 —— 깎기가 없었다면 막 그대로였을 몫과의 차이를 건 장수에게
 		var gk := dmg_kind(a)
@@ -1461,7 +1477,7 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 		for b in d.buffs:
 			if b.stat == "counter": stance = b
 		var ph := _phalanx(d)
-		var p: float = (0.70 if d.caps.has("창병") and d.c.tag == "창병" else 0.0) + (stance.amt if stance else 0.0) + mv(d, "counter")
+		var p: float = (0.70 if hidden_class_on and d.caps.has("창병") and d.c.tag == "창병" else 0.0) + (stance.amt if stance else 0.0) + mv(d, "counter")
 		if ph:
 			p += float(DB.PSV.guard.counter)           # 방진 —— 반격 확률 +
 		if p > 0 and rng.randf() < p:
