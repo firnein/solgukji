@@ -27,6 +27,9 @@ func setup(id: String, n_cols := 5) -> TraitBoard:
 		if not t.unique and not kit_card:
 			_mine[t.name] = t
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if not DB.general_traits_on:      # 11/29 일반 특기 시스템 제거 —— 판을 비우고 '모두 ▾' 도 두지 않는다 (고유 특기는 UI.unique_chips 로 따로)
+		fixed = true
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rebuild()
 	return self
 

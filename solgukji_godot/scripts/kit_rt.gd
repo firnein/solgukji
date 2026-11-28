@@ -1357,10 +1357,10 @@ func taunt_of(o):
 	return t
 
 
-## 도적에게 맞았다 —— 기술 대기가 조금씩 밀린다
-func rogue_hit(d) -> void:
+## 교란에게 맞았다 —— 기술 대기가 조금씩 밀린다 (11/29 병종 공통 도적 효과는 끄고 키트 칸 P 의 jam 을 가진 장수만)
+func rogue_hit(d, x := 1.0) -> void:      # 11/29 x —— 교란 세기 (jam / 옛 도적 5)
 	for j in d.sk_next.size():
-		d.sk_next[j] = maxf(float(d.sk_next[j]), b._tm) + ROGUE_DELAY if float(d.sk_next[j]) > b._tm else float(d.sk_next[j])
+		d.sk_next[j] = maxf(float(d.sk_next[j]), b._tm) + ROGUE_DELAY * x if float(d.sk_next[j]) > b._tm else float(d.sk_next[j])
 
 
 ## (조조 영웅론) 간웅이 되받아쳤다 —— 그 적의 고유기 대기를 처음으로 되돌린다

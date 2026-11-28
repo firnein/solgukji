@@ -39,6 +39,15 @@ var STAT_ADJ_SRC := {}  # 11/28 옛 병종 · 등급 능력치 보정 (cards_ext
 var CLASS_BASE := {}    # 11/28 병종 · 등급 기본 능력치 (cards_ext.json class_base —— 병종 배율을 뺀 몫을 녹였다)
 var _BASE_TR := {}      # 보정 전 원본 병력
 var CARD_ADJ := {}      # 11/10 카드별 힘 배율 {id: 배율 | {st, tr, psv}} (data/cards_ext.json card_adjust, apply_card_adjust) —— 능력치(공 · 방 · 책 · 책방) · 병력 · 특기 세기. 속도 · PV 는 그대로
+## 11/29 사용자 "1, 2. … 배율 뺌" —— 카드별 힘 배율을 끈다 (docs/숨은효과_제거_1129.md). 데이터(card_adjust)는 남겨 두고 true 면 예전 그대로.
+##   점검 도구는 DB.CARD_ADJ 를 직접 채우고 apply_card_adjust() 를 부르면 이 스위치와 상관없이 그 값으로 곱한다 (tests/myth_duel --adj)
+const CARD_ADJ_ON := false
+var card_adj_on := CARD_ADJ_ON
+var CARD_ADJ_SRC := {}  # 데이터 원본 (card_adj_on 이 거짓이어도 보존)
+## 11/29 사용자 "모든 장수가 일반 특기는 사용하지 않음. 일반 특기 시스템 제거." —— passives_of 가 고유 특기(passives.json traits 의 unique)만 돌려준다.
+##   일반 특기(용맹 · 선봉 · 파갑 …) · 일반 단체 특기(공세 · 결속 · 후원 …) · 상성 특기(거마 · 강노 · 추풍 · 자객)는 데이터(사다리 · 정의)에 남겨 두고 true 면 예전 그대로
+const GENERAL_TRAITS_ON := false
+var general_traits_on := GENERAL_TRAITS_ON
 var _card_adj_on := {}  # 지금 곱해 둔 능력치 배율 (다시 불러도 겹쳐 곱하지 않게)
 var _card_adj_tr := {}  # 지금 곱해 둔 병력 배율
 const TIER_ART := true   # 11/10 사용자: 등급별 일러스트(<인물>_초월 · _불멸 · _기인.png)가 있는 카드만 그 그림을 쓴다 —— 없으면 기본 초상. 이전 설명: 초월 · 불멸 · 신화 전용 그림(<인물>_신화.png 등)을 쓸까 —— 10/30 사용자: 지금은 모든 등급이 기본 그림 (true 로 바꾸면 export_presets.cfg 의 exclude_filter 에서 *_초월 · *_불멸 · *_신화 도 빼야 APK 에 들어간다)
@@ -292,8 +301,9 @@ func _load() -> void:
 	_apply_sig()      # 11/19 장수 개성 —— 인물마다 고유 하나를 첫 등급부터 (passives.json sig)
 	merge_stats()      # 11/6 #15 책략 · 책략방어 통합
 	set_branch(BRANCH_TR, BRANCH_ST)      # 11/9 초월 · 기인 몸을 불멸 평균의 0.75 · 0.88 / 0.7 · 0.85 로
-	CARD_ADJ = ext.get("card_adjust", {}).duplicate()
-	CARD_ADJ.erase("_설명")
+	CARD_ADJ_SRC = ext.get("card_adjust", {}).duplicate()
+	CARD_ADJ_SRC.erase("_설명")
+	CARD_ADJ = CARD_ADJ_SRC.duplicate() if card_adj_on else {}      # 11/29 사용자 "배율 뺌" —— 기본 꺼짐 (표는 CARD_ADJ_SRC 에 그대로)
 	apply_card_adjust()      # 11/10 전투 밸런스 —— 카드별 능력치 미세 조정 (몸 정규화 뒤에 곱한다)
 	_reskill()
 	_apply_roles()      # 11/9 원랜디식 역할 재배치 —— 기술 고르기(_reskill) 뒤에 (사다리가 바뀌어도 카드 기술은 그대로)
@@ -1374,6 +1384,8 @@ func passives_of(k: String):
 			if kit_on and e[0] != kit_p:      # 키트 장수 —— 고유 특기(칸 P)만 (11/28 상성 특기도 붙지 않는다 —— 키트가 대신)
 				continue
 			var t: Dictionary = PSV.traits[e[0]]
+			if not general_traits_on and not t.get("unique", false):      # 11/29 일반 특기 · 단체 특기 · 상성 특기 없음 —— 모든 장수가 고유 특기만
+				continue
 			var attr: String = t.get("attr", "")
 			var lv := trait_level(k, e[0])
 			var sc: float = (PSV.level_scale_attr if attr != "" else PSV.level_scale)[str(lv)]
