@@ -3,7 +3,8 @@ extends Node
 ## 실행: godot --headless --path . res://tests/kit_engine.tscn [-- --cells=c177:q,c190:r (그 칸만) --verbose --immortal (불멸 키트 스위치를 켜고 불멸 30명 점검) --trans (초월 15명) --kiin (기인 22명)]
 ##  9) (11/27) 초월 · 기인 키트 스위치 —— 꺼짐(기본): 초월 · 기인은 키트 장수가 아니고 그 전투가 예전(키트 끔)과 같다. --trans · --kiin: 그 등급 75칸 · 110칸 강화가 모두 일한다
 ##  8) (11/27) 불멸 키트 스위치 —— 꺼짐(기본): 불멸은 키트 장수가 아니고 불멸 전투가 예전(키트 끔)과 같다. --immortal: 신화 21 + 불멸 30, 불멸 150칸 강화가 모두 일한다
-##  1) 특기 배제 —— 키트 장수의 DB.passives_of 는 고유 특기 하나와 그 이름의 단체 효과만. Kit.enabled 를 끄면 예전 그대로 (캐시가 따라온다)
+##  1) 특기 —— 키트 장수의 DB.passives_of 는 고유 특기 하나(+ 그 이름의 단체 효과) + 11/29 저녁부터 일반 특기(Kit.kit_general · 상성 특기 넷은 없다).
+##     Kit.kit_general 을 끄면 고유 특기만 (11/27 설계). Kit.enabled 를 끄면 예전 그대로 (캐시가 따라온다)
 ##  2) 자료 —— kit.json 21명 × 5칸 (11/27 대현량사 장각 c192 는 토벌 적 전용으로 빠졌고, 같은 날 새 신화 11명이 더해졌다): 이름 · 글 · 강화 이름 · 글 · 엔진 필드(fx), q·w·e 의 cd, new 칸의 sk. 강화 상태 형식(칸 목록 · 장수당 2칸 · 옛 형식 읽기)
 ##  3) 전투 준비 —— 정책의 kit 이 유닛에 실리고(준비만 시키는 화면 길 _setup 포함) 상대 진영 · 카드 사전에 새지 않는다. 결과의 policy · roster 에 kit
 ##  4) 재사용 대기 —— 같은 칸 기술은 cd 초 안에 다시 나가지 않는다 (다시 쓰기 · 당김이 없는 편성에서)
@@ -24,7 +25,7 @@ func ok(cond: bool, what: String) -> void:
 
 func _ready() -> void:
 	PlayLog.enabled = false
-	DB.general_traits_on = true      # 11/29 일반 특기 시스템은 꺼졌다 (DB.GENERAL_TRAITS_ON) —— 이 점검은 키트 켬/끔 비교라 일반 특기가 있는 옛 세계에서 잰다
+	DB.general_traits_on = true      # 11/29 저녁 일반 특기 다시 켬 (DB.GENERAL_TRAITS_ON) —— 키트 장수도 받는다 (Kit.KIT_GENERAL)
 	DB._psv_cache.clear()
 	get_tree().create_timer(3000.0).timeout.connect(func(): get_tree().quit(1))
 	var a := {}
@@ -70,15 +71,48 @@ func _check_passives(myths: Array) -> void:
 	for k in myths:
 		var ps = DB.passives_of(k)
 		var pn: String = Kit.p_name(k)
-		if pn == "" or ps == null or ps.traits.size() > 1 or ps.groups.size() > 1 or ps.traits.any(func(t): return t.name != pn) or ps.groups.any(func(g): return g.name != pn):
+		if not _kit_psv_ok(k, ps, pn, true):
 			bad.append(k)
-	ok(bad.is_empty(), "켬 —— 키트 장수의 특기는 고유 특기 하나 + 같은 이름의 단체 효과뿐 %s" % str(bad))
+	ok(Kit.kit_general and bad.is_empty(), "켬 —— 키트 장수의 특기는 고유 특기 하나(+ 같은 이름의 단체 효과) + 일반 특기 하나 이상, 다른 고유 특기 · 상성 특기 없음 %s" % str(bad))
+	Kit.kit_general = false      # 방식 A (11/27 설계) —— 고유 특기만
+	var bad_a := []
+	for k in myths:
+		if not _kit_psv_ok(k, DB.passives_of(k), Kit.p_name(k), false):
+			bad_a.append(k)
+	Kit.kit_general = true
+	ok(bad_a.is_empty(), "Kit.kit_general 끔 —— 키트 장수의 특기는 고유 특기 하나 + 같은 이름의 단체 효과뿐 %s" % str(bad_a))
+	var ctr := []
+	for k in DB.C:
+		for t in DB.trait_list(k):
+			if DB.PSV.traits[t.name].get("counter", false):
+				ctr.append("%s %s" % [k, t.name])
+	ok(ctr.is_empty() and not DB.counter_traits_on, "상성 특기 넷(거마 · 강노 · 추풍 · 자객)은 어느 장수에게도 없다 %s" % str(ctr.slice(0, 5)))
 	var keep := JSON.stringify(DB.passives_of("c177"))
 	Kit.enabled = false
 	var off = DB.passives_of("c177")
 	ok(off != null and off.traits.size() > 1 and not Kit.on("c177"), "끔 —— 관우의 일반 특기가 돌아온다 (특기 %d개 · 캐시가 따라온다)" % (off.traits.size() if off != null else 0))
 	Kit.enabled = true
-	ok(JSON.stringify(DB.passives_of("c177")) == keep, "다시 켬 —— 고유 특기만")
+	ok(JSON.stringify(DB.passives_of("c177")) == keep, "다시 켬 —— 키트 장수 특기로 돌아온다")
+
+
+## 키트 장수 특기 규칙 —— gen 이면 일반 특기 하나 이상 (상성 특기 없음), 아니면 고유 특기 이름만
+func _kit_psv_ok(k: String, ps, pn: String, gen: bool) -> bool:
+	if pn == "" or ps == null:
+		return false
+	var names := []
+	for t in ps.traits + ps.groups:
+		names.append(str(t.name))
+	if not names.has(pn):
+		return false
+	var n_gen := 0
+	for nm in names:
+		var td: Dictionary = DB.PSV.traits[nm]
+		if nm == pn:
+			continue
+		if td.get("unique", false) or td.get("counter", false) or not gen:
+			return false
+		n_gen += 1
+	return n_gen >= 1 if gen else (ps.traits.size() <= 1 and ps.groups.size() <= 1)
 
 
 # ───────── 2) 자료 ─────────
@@ -314,6 +348,44 @@ func _check_vs() -> void:
 		n[foe] = int(bt.stats.get("vs_hits", 0))
 		bt.units.clear()
 	ok(n["기병"] > 0 and n["궁병"] == 0, "상성 기술 —— 기병 상대 타격에만 붙는다 (기병 %d · 궁병 %d)" % [n["기병"], n["궁병"]])
+	# 11/29 저녁 "상성은 W · E · R · P 에 붙어도 됨" —— 점검 안에서만 장비 E · R · P 칸에 vs 를 잠시 넣는다 (자료 파일은 그대로 · 장비 W 장판파는 피해가 없는 기술이라 E 로 본다)
+	var h: Dictionary = Kit.data()["c178"]
+	var keep := {}
+	for sl in ["e", "r", "p"]:
+		keep[sl] = h[sl].get("vs")
+	h.e["vs"] = {"궁병": 0.4}
+	h.r["vs"] = {"기병": 0.5}
+	var sk2: Array = Kit.skills_of("c178")
+	ok(sk2.size() > 2 and float(sk2[2].get("vs", {}).get("궁병", 0.0)) == 0.4, "상성 E —— 장비 E 사본에 vs 궁병 0.4 (점검 안에서만 넣은 값)")
+	var nr := {}
+	for foe in ["기병", "궁병"]:
+		nr[foe] = [0, 0, 0]
+		var b: Array = _tagged([foe, foe, foe], 6, "c178")      # 고유기가 나올 만큼 길게 버티는 상대 (6 · 5 · 4성 셋)
+		for sd in [41, 42, 43]:
+			var bt := RtBattle.new(sd)
+			bt.run(DB.auto_place(["c178"], "eorin"), "eorin", 100.0, null, DB.auto_place(b, "eorin"), "eorin", 100.0, null, "", "", [], _pol({}))
+			nr[foe][0] += int(bt.stats.get("vs_hits_r", 0))
+			nr[foe][1] += int(bt.stats.get("vs_hits", 0))
+			nr[foe][2] += bt.ev.filter(func(e): return e.get("fx") == "ult").size()
+			bt.units.clear()
+	ok(nr["기병"][0] > 0 and nr["궁병"][0] == 0 and nr["궁병"][2] > 0, "상성 R —— 고유기 타격은 기병에게만 (기병 %d · 궁병 %d —— 궁병 판 고유기 %d번)" % [nr["기병"][0], nr["궁병"][0], nr["궁병"][2]])
+	ok(nr["궁병"][1] > 0, "상성 E —— 궁병 상대 타격에 붙는다 (궁병 %d · 기병 판은 Q 몫 %d)" % [nr["궁병"][1], nr["기병"][1]])
+	h.e.erase("vs")
+	h.r.erase("vs")
+	h.p["vs"] = {"궁병": 0.3}
+	var np := {}
+	for foe in ["기병", "궁병"]:
+		var b: Array = _tagged([foe, foe, foe], 7, "c178")
+		var bt := RtBattle.new(41)
+		bt.run(DB.auto_place(["c178"], "eorin"), "eorin", 100.0, null, DB.auto_place(b, "eorin"), "eorin", 100.0, null, "", "", [], _pol({}))
+		np[foe] = int(bt.stats.get("vs_hits_p", 0))
+		bt.units.clear()
+	ok(np["궁병"] > 0 and np["기병"] == 0, "상성 P —— 고유 특기 칸의 vs 는 그 장수의 모든 타격에, 그 병종에게만 (궁병 %d · 기병 %d)" % [np["궁병"], np["기병"]])
+	for sl in keep:
+		if keep[sl] == null:
+			h[sl].erase("vs")
+		else:
+			h[sl]["vs"] = keep[sl]
 
 
 func _tagged(tags: Array, tier: int, not_person_of: String) -> Array:
@@ -515,7 +587,9 @@ func _check_immortal_off() -> void:
 	var ps0 := JSON.stringify(DB.passives_of("L38"))
 	ok((DB.passives_of("L38").traits as Array).size() > 1, "꺼짐 —— 불멸은 일반 특기를 그대로 쓴다")
 	Kit.immortal = true
+	Kit.kit_general = false      # 11/29 저녁 키트 장수도 일반 특기를 받아 켬/끔 특기가 같을 수 있다 —— 캐시 비교는 고유 특기만 세계에서
 	var ps1 := JSON.stringify(DB.passives_of("L38"))
+	Kit.kit_general = true
 	Kit.immortal = false
 	ok(ps1 != ps0 and JSON.stringify(DB.passives_of("L38")) == ps0, "스위치를 켰다 끄면 특기 캐시가 따라온다 (켬: 고유 특기만 → 끔: 예전 그대로)")
 	# 불멸 · 7성만 든 판 (신화 없음) —— 꺼짐이면 키트가 아예 없는 판(Kit.enabled 끔)과 같은 사건, 불멸 강화 정책을 줘도 같다
@@ -675,6 +749,7 @@ func _check_tk_off() -> void:
 	ok(leak.is_empty() and Kit.norm({"c117": ["q", "r"], "K21": ["w"], "N01": ["e"]}).is_empty(), "꺼짐 —— 초월 · 기인은 키트 장수가 아니다 (Kit.on · cell 빈 사전 · 강화 정책은 버려진다) %s" % str(leak))
 	var t0 := JSON.stringify(DB.passives_of("c117"))
 	var k0 := JSON.stringify(DB.passives_of("K21"))
+	Kit.kit_general = false      # (위 불멸과 같은 까닭 —— 캐시 비교는 고유 특기만 세계에서)
 	Kit.trans = true
 	var t1 := JSON.stringify(DB.passives_of("c117"))
 	var k_mid := JSON.stringify(DB.passives_of("K21"))
@@ -683,6 +758,7 @@ func _check_tk_off() -> void:
 	var k1 := JSON.stringify(DB.passives_of("K21"))
 	var t_mid := JSON.stringify(DB.passives_of("c117"))
 	Kit.kiin = false
+	Kit.kit_general = true
 	ok(t1 != t0 and k_mid == k0 and k1 != k0 and t_mid == t0 and JSON.stringify(DB.passives_of("c117")) == t0 and JSON.stringify(DB.passives_of("K21")) == k0,
 		"스위치를 켰다 끄면 특기 캐시가 따라온다 · 초월 스위치는 기인을, 기인 스위치는 초월을 건드리지 않는다")
 	Kit.trans = true

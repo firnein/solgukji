@@ -34,6 +34,12 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	atk0 = Battle.atk_up
+	if args.has("gtr"):      # 11/29 저녁 일반 특기 방식 비교 —— now = 일반 특기 끔(11/29 낮) · A = 전설 이하만 + 상성 특기(11/29 아침) · B = 키트 장수도, 상성 특기 없음 (지금 상수)
+		var gm := str(args.gtr)
+		DB.general_traits_on = gm != "now"
+		preload("res://scripts/kit.gd").kit_general = gm == "B"
+		DB.counter_traits_on = gm == "A"
+		print("(일반 특기 방식 %s)" % gm)
 	if args.has("keep"):      # 11/28 패주 문턱 (Battle.rout_keep) —— 1.0 이면 문턱 없음
 		Battle.rout_keep = float(args.keep)
 	if str(args.get("mode", "")) == "probe":      # 지휘 오라가 붙었나 —— 카드 특기 사본의 mshield_aura

@@ -25,6 +25,12 @@ func _ready() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("old"):
 		_old_rules()
+	if args.has("gtr"):      # 11/29 저녁 일반 특기 방식 비교 —— now = 일반 특기 끔(11/29 낮) · A = 전설 이하만 + 상성 특기(11/29 아침) · B = 키트 장수도, 상성 특기 없음 (지금 상수)
+		var gm := str(args.gtr)
+		DB.general_traits_on = gm != "now"
+		preload("res://scripts/kit.gd").kit_general = gm == "B"
+		DB.counter_traits_on = gm == "A"
+		print("(일반 특기 방식 %s)" % gm)
 	if args.has("probe"):
 		Battle.mu_probe_on = true
 	if args.has("fold") or str(args.get("mode", "")) == "fold":
@@ -377,6 +383,10 @@ func _kitvs() -> void:
 		for sk in Kit.skills_of(k):
 			if sk.has("vs"):
 				print("VS\t%s\t%s\t%d\t%s\t%s\t%s\t%s" % [k, DB.C[k].name, int(DB.C[k].tier), DB.C[k].tag, sk.slot, JSON.stringify(sk.vs), str(Kit.cell(k, sk.slot).get("d", ""))])
+		for sl in ["r", "p"]:      # 11/29 저녁 R · P 칸의 vs (kit_rt.hit_mul —— 고유기 타격 · 그 장수의 모든 타격)
+			var cl: Dictionary = Kit.cell(k, sl)
+			if cl.get("vs") is Dictionary:
+				print("VS\t%s\t%s\t%d\t%s\t%s\t%s\t%s" % [k, DB.C[k].name, int(DB.C[k].tier), DB.C[k].tag, sl, JSON.stringify(cl.vs), str(cl.get("d", ""))])
 
 
 func _probe_print() -> void:
