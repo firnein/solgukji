@@ -1565,8 +1565,8 @@ func _role_mul(a: Unit, d: Unit, phys: bool) -> float:
 
 
 ## 11/28 사용자: "병종 상성을 없애고 일부 특기로 대처 · −85% 같은 극단은 없어야" (docs/상성_제거_1128.md)
-## 한 타격에서 상대 병종 · 자리 때문에 생기는 배율 —— 갑옷 · 결계(깎기 반영) × 병종 상성표(꺼짐) × 받는 쪽 병종 배율(taken) × 맞붙음 상성(_engage_mul)
-##   × 실시간 엔진 자리 배율(pre: 창벽 · 창병끼리) × 상성 특기(_counter_trait) —— 적에게 친 타격만 MU_LO ~ MU_HI 로 묶는다
+## 한 타격에서 상대 병종 · 자리 때문에 생기는 배율 —— 병종 상성표(꺼짐) × 받는 쪽 병종 배율(taken) × 맞붙음 상성(_engage_mul, 꺼짐 ENGAGE_ON)
+##   × 실시간 엔진 자리 배율(pre: 창벽 · 창병끼리, 꺼짐) × 상성 특기(_counter_trait) —— 적에게 친 타격만 MU_LO ~ MU_HI 로 묶는다. 갑옷 · 결계(깎기 반영)는 묶지 않고 그 위에 곱한다
 const MU_LO := 0.5
 const MU_HI := 1.6
 static var mu_clamp_on := true       # 점검(tests/cls_audit --old)만 끈다
@@ -1577,16 +1577,16 @@ var _mu_pre := 1.0
 
 
 func _matchup(a: Unit, d: Unit, shf: float, pre: float) -> float:
-	var mu := (1.0 - shf) * pre * (DB.cls_mul(a.c.tag, d.c.tag, a.c.tier) if counter_enabled else 1.0)
+	var mu := pre * (DB.cls_mul(a.c.tag, d.c.tag, a.c.tier) if counter_enabled else 1.0)
 	if tag_roles:
 		mu *= class_tune("taken", d.c.tag, d.c.tier) * _engage_mul(a, d)
 	if a.camp == d.camp:
-		return mu
+		return mu * (1.0 - shf)
 	mu *= 1.0 + _counter_trait(a, d)
 	if mu_probe_on:
 		var b := "<0.5" if mu < 0.5 else (">1.6" if mu > 1.6 else "%.1f~" % (floorf(mu * 10.0) / 10.0))
 		mu_probe[b] = int(mu_probe.get(b, 0)) + 1
-	return clampf(mu, MU_LO, MU_HI) if mu_clamp_on else mu
+	return (1.0 - shf) * (clampf(mu, MU_LO, MU_HI) if mu_clamp_on else mu)      # 갑옷 · 결계(토벌 우두머리 막 0.45~0.6 포함)는 묶지 않는다
 
 
 ## 11/28 상성 특기 —— 상대 병종에 맞는 키(vs_cav 기병 · vs_bow 궁병 · vs_spear 창병 · vs_int 책략계)의 값만큼 주는 피해 + (passives.json counter)
@@ -1607,7 +1607,12 @@ func _engage_mul(_a: Unit, _d: Unit) -> float:
 
 
 ## 11/8 맞붙음 · 지원 값 (class_guard.engage) —— 점검 덮어쓰기(tune_over.engage) 먼저
+## 11/28 사용자: "창병 정면에 막힌 기병 돌격 ×0.3, 창병 정면에 선 도적 ×2.5 등 이런 것도 없애줘" —— 병종 조합으로 걸리는 맞붙음 배율을 모두 끈다 (값은 데이터에 남김, true 면 예전 그대로)
+const ENGAGE_ON := false
+static var engage_on := ENGAGE_ON      # 점검(tests/cls_audit --old)만 바꾼다
 static func engage_v(k: String, dflt: float) -> float:
+	if not engage_on:
+		return 1.0
 	return float(tune_over.get("engage", {}).get(k, DB.GUARD.get("engage", {}).get(k, dflt)))
 
 

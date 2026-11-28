@@ -2486,7 +2486,7 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	if not _in_ult:
 		m *= far_mul if far else near_mul
 		if a.c.tag == "기병" and a.ran >= CHARGE_RUN * (1.0 - minf(0.7, mv(a, "charge_run"))) and not far and not a.countering and not (water_enabled and has_st(a, "flood")):     # 수몰된 기병은 돌격을 못 한다 (11/8 수공 제어 전담)
-			if d.c.tag == "창병" and _front(d, a):      # 11/8 창병 정면은 돌격을 막는다 (창벽)
+			if engage_on and d.c.tag == "창병" and _front(d, a):      # 11/8 창병 정면은 돌격을 막는다 (창벽) —— 11/28 맞붙음 배율과 함께 꺼짐 (Battle.ENGAGE_ON)
 				_mu_pre *= engage_v("brace", 1.0)      # 11/28 합성 배율(Battle._matchup)로 —— 묶기 범위 안에서
 				painted_charge = "brace"
 			else:
@@ -2581,6 +2581,8 @@ static var pin_atk_tier := {8: 0.8, 7: 0.7, 6: 0.65}
 
 
 func _pin_atk(a: Unit) -> float:
+	if not engage_on:
+		return 1.0
 	return float(pin_atk_tier.get(int(a.c.tier), engage_v("pin_atk", 1.0)))
 
 
@@ -2654,7 +2656,7 @@ func _rescue_tgt(u: Unit) -> Unit:
 
 ## 실제 자리에서 생기는 상성 —— 묶인 원거리는 덜 치고 더 맞는다 · 창병 정면의 도적 · 묶이지 않은 후열을 노리는 도적 · 창병 없는 궁병과 꺾인 적을 노리는 기병
 func _engage_mul(a: Unit, d: Unit) -> float:
-	if not counter_enabled or a.camp == d.camp:
+	if not engage_on or not counter_enabled or a.camp == d.camp:      # 11/28 꺼짐 (Battle.ENGAGE_ON)
 		return 1.0
 	var m := 1.0
 	var pa := _pinned(a)
