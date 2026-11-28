@@ -46,8 +46,12 @@ var card_adj_on := CARD_ADJ_ON
 var CARD_ADJ_SRC := {}  # 데이터 원본 (card_adj_on 이 거짓이어도 보존)
 ## 11/29 사용자 "모든 장수가 일반 특기는 사용하지 않음. 일반 특기 시스템 제거." —— passives_of 가 고유 특기(passives.json traits 의 unique)만 돌려준다.
 ##   일반 특기(용맹 · 선봉 · 파갑 …) · 일반 단체 특기(공세 · 결속 · 후원 …) · 상성 특기(거마 · 강노 · 추풍 · 자객)는 데이터(사다리 · 정의)에 남겨 두고 true 면 예전 그대로
-const GENERAL_TRAITS_ON := false
+## 11/29 저녁 사용자 "키트는 키트대로 두고 일반 특기를 다시 살린다" —— 다시 켠다. 키트 장수(불멸 · 초월 · 기인 · 신화)도 받을지는 Kit.KIT_GENERAL
+const GENERAL_TRAITS_ON := true
 var general_traits_on := GENERAL_TRAITS_ON
+## 11/29 저녁 상성 특기 넷(거마 · 강노 · 추풍 · 자객 —— passives.json traits 의 counter: true)은 모든 장수에서 뺀다 —— 상성은 키트 Q 의 vs 로만. true 면 예전처럼 등급 5 이상 카드에 붙는다
+const COUNTER_TRAITS_ON := false
+var counter_traits_on := COUNTER_TRAITS_ON
 var _card_adj_on := {}  # 지금 곱해 둔 능력치 배율 (다시 불러도 겹쳐 곱하지 않게)
 var _card_adj_tr := {}  # 지금 곱해 둔 병력 배율
 const TIER_ART := true   # 11/10 사용자: 등급별 일러스트(<인물>_초월 · _불멸 · _기인.png)가 있는 카드만 그 그림을 쓴다 —— 없으면 기본 초상. 이전 설명: 초월 · 불멸 · 신화 전용 그림(<인물>_신화.png 등)을 쓸까 —— 10/30 사용자: 지금은 모든 등급이 기본 그림 (true 로 바꾸면 export_presets.cfg 의 exclude_filter 에서 *_초월 · *_불멸 · *_신화 도 빼야 APK 에 들어간다)
@@ -1363,7 +1367,7 @@ func passives_of(k: String):
 		_kit_script = load("res://scripts/kit.gd")      # (class_name 없이 —— kit.gd 가 DB 를 쓰므로 여기서는 preload 하지 않는다)
 		load("res://scripts/kit_rt.gd")      # 전투 계산 스레드가 처음 읽지 않게 (BattleView 가 스레드를 띄우기 전에 이 함수를 부른다 —— RtBattle.run 의 load 는 캐시를 쓴다)
 		_kit_script.data()
-	var kst: int = int(_kit_script.tier_key())      # (켬/끔 · min_tier · 불멸 · 초월 · 기인 스위치)
+	var kst: int = int(_kit_script.tier_key()) * 8 + (1 if general_traits_on else 0) + (2 if counter_traits_on else 0) + (4 if _kit_script.kit_general else 0)      # (켬/끔 · min_tier · 불멸 · 초월 · 기인 스위치 · 일반 특기 · 상성 특기 · 키트 장수 일반 특기)
 	if kst != _psv_kit:
 		_psv_kit = kst
 		_psv_cache.clear()
@@ -1381,9 +1385,11 @@ func passives_of(k: String):
 		for e in lad:
 			if c.tier < int(e[1]) or (e.size() > 2 and c.tier > int(e[2])):
 				continue
-			if kit_on and e[0] != kit_p:      # 키트 장수 —— 고유 특기(칸 P)만 (11/28 상성 특기도 붙지 않는다 —— 키트가 대신)
-				continue
 			var t: Dictionary = PSV.traits[e[0]]
+			if kit_on and e[0] != kit_p and (not _kit_script.kit_general or t.get("unique", false)):      # 키트 장수 —— 고유 특기(칸 P) + (Kit.kit_general 이면) 일반 특기. 다른 고유 특기는 아니다
+				continue
+			if not counter_traits_on and t.get("counter", false):      # 11/29 저녁 상성 특기 넷은 모든 장수에서 뺀다 (상성은 키트 Q 의 vs)
+				continue
 			if not general_traits_on and not t.get("unique", false):      # 11/29 일반 특기 · 단체 특기 · 상성 특기 없음 —— 모든 장수가 고유 특기만
 				continue
 			var attr: String = t.get("attr", "")

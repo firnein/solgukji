@@ -8,7 +8,7 @@ extends RefCounted
 ##
 ## 칸(slot)
 ##   q · w · e = 일반기술 (data/kit.json 의 그 칸 —— new 가 아니면 카드의 sks[0] · [1] · [2] 를 그대로, 주기만 cd)     r = 고유기(DB.ult_of)     p = 고유 특기 (passives.json traits 의 unique: true 한 개)
-##   키트 장수(on)는 일반 특기 · 일반 단체 특기를 쓰지 않는다 —— 고유 특기와 그 이름의 단체 효과만 남는다 (DB.passives_of)
+##   키트 장수(on)는 고유 특기와 그 이름의 단체 효과 + (KIT_GENERAL 이면) 사다리의 일반 특기 · 일반 단체 특기를 쓴다 (DB.passives_of). 상성 특기는 빠진다 (DB.COUNTER_TRAITS_ON)
 ##
 ## 자료: data/kit.json —— 카드 id → 칸 → {n 이름, cd 재사용 대기(초 · q·w·e), d 하는 일, new, up: {n 강화 이름, d 강화하면 붙는 효과}} + 엔진 필드(cond · mul · sk · fx —— 파일 머리 _설명)
 ## 강화 상태 (Run.kit): { 카드 id: ["q", "w"] }  강화한 칸 목록 (고른 차례대로, 최대 MAX_UP 칸 · 칸마다 한 번 · 되돌릴 수 없다)
@@ -40,6 +40,9 @@ const MAX_UP := 2
 const UP_COST := [4, 6]              # 그 장수의 1 · 2번째 강화 값 (전공)
 
 static var enabled := true           # 끄면 키트 장수가 없다 (예전 그대로 —— 비교 · 점검용)
+## 11/29 저녁 사용자 "키트는 키트대로 두고 일반 특기를 다시 살린다" (방식 B) —— 키트 장수도 사다리의 일반 특기를 받는다 (11/27 설계는 고유 특기만). false 면 키트 장수는 고유 특기만 (방식 A)
+const KIT_GENERAL := true
+static var kit_general := KIT_GENERAL     # 점검 · 측정만 바꾼다
 static var min_tier := 8             # 이 등급 이상만 (11/27 "일단은 신화 장수에 대해서만")
 
 ## ★ 불멸 키트 스위치 (11/27 사용자 "불멸 장수들도 qwer 화 해줘, 적용은 플래그로 on/off —— 나중에 on 하면 한번에 적용되도록, 아직 실 패치는 하지 않을 생각")
