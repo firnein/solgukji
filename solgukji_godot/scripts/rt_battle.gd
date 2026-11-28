@@ -174,7 +174,7 @@ static var probe_rogue_flank := true    # 11/8 점검 (tests/mono_league --off=�
 ## 적진 가장 깊은 부대를 쳤다 —— 몸은 앞줄 옆에 있는데 피해는 맨 뒤에서 터졌다). 대신 ① 표적은 원거리 · 책략 부대가 남아 있는 동안 그들 가운데서만 고르고
 ## ② 창병에게 붙잡힌 동안에도 노리던 후열을 잊지 않으며(붙잡힘이 끝나면 다시 간다) ③ 후열로 가는 동안 rogue_dive_spd 배로 달린다. 끄면 예전 그대로 (비교용)
 static var rogue_touch := true
-static var rogue_dive_spd := 2.2      # 실제 대전 덱 650판: 첫 맞닿음 6.7 → 5.9초 · 도적 피해 몫 13.0 → 11.8% · 승패 바뀐 판 29 (×1.0 이면 10.8%, ×1.6 이면 11.1%)
+static var rogue_dive_spd := 2.2 if Battle.HIDDEN_CLASS_ON else 1.0      # 11/29 숨은 병종 속도 배율 끔 (도적이 후열로 가는 행동은 그대로 · 속도는 제 속도) —— 옛 값 2.2: 실제 대전 덱 650판: 첫 맞닿음 6.7 → 5.9초 · 도적 피해 몫 13.0 → 11.8% · 승패 바뀐 판 29 (×1.0 이면 10.8%, ×1.6 이면 11.1%)
 static var probe_back_basic := true     # --off=후열평타: 도적의 후열 평타 비교용. 원거리는 이 스위치와 무관하게 사거리 안 최근접 적.
 static var enabled := true    # 게임 · 서버의 전투를 실시간 엔진으로 (false 면 예전 턴 엔진 —— 비교용)
 
