@@ -872,7 +872,7 @@ func _deck_row(cp: String, i: int, k: String) -> Control:
 	nb.custom_minimum_size = Vector2(120, 30)
 	var c: Dictionary = DB.C[k]
 	nb.text = "%d  [%s] %s" % [i + 1, DB.tier_name(k), c.name]
-	nb.tooltip_text = _label(k) + "\n누르면 이 줄을 고른다 (「선택 칸 교체」 · 키트 장수는 기술 · 하는 일 · 강화 효과를 다 펼친다)"
+	nb.tooltip_text = _label(k) + ("\n특기: " + _gen_traits(k) if _gen_traits(k) != "" else "") + "\n누르면 이 줄을 고른다 (「선택 칸 교체」 · 키트 장수는 기술 · 하는 일 · 강화 효과를 다 펼친다)"
 	nb.add_theme_font_size_override("font_size", 13)
 	for st in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
 		nb.add_theme_color_override(st, DB.tier_color(k))
@@ -999,7 +999,21 @@ func _kit_block(cp: String, i: int, k: String) -> Control:
 			h.add_child(dl)
 			pc.add_child(h)
 		box.add_child(pc)
+	var gt := _gen_traits(k)      # 11/29 저녁 키트 장수도 일반 특기 (Kit.KIT_GENERAL)
+	if gt != "":
+		var tl := _lbl("특기  " + gt, 11, Color("#c9b98a"))
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(tl)
 	return m
+
+
+## 일반 특기 한 줄 「용맹3 · 선봉2 …」 (고유 특기 P 는 키트 줄에 —— 뺀다). 없으면 ""
+func _gen_traits(k: String) -> String:
+	var out := PackedStringArray()
+	for t in DB.trait_list(k):
+		if not t.unique:
+			out.append("%s%d" % [t.name, int(t.lv)])
+	return " · ".join(out)
 
 
 func _is_folded(cp: String, k: String) -> bool:

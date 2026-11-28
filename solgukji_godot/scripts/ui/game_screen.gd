@@ -3548,6 +3548,9 @@ func _uq_myth(kk: String) -> Control:
 				has_kit = true
 		if has_kit:
 			v.add_child(kb)
+			var ktb := TraitBoard.new()      # 11/29 저녁 키트 장수의 일반 특기 (없으면 판이 숨는다)
+			ktb.fixed = true
+			v.add_child(ktb.setup(kk, 3))
 	if not has_kit:
 		var tb := TraitBoard.new()
 		tb.fixed = true
@@ -4168,7 +4171,7 @@ func card_info(k: String, tab := -1, inyeon_name := "") -> void:
 	st.add_child(SheetStyle.stat_block(c.atk, c["def"], c.spd, DB.INT_TAGS.has(c.tag)))      # 11/21 갈무리창과 같은 능력치 판
 	# 11/8 피해 종류 한 줄("물리 피해 · 갑옷 30%")은 11/21 머리 한 줄(병종 칩 뒤 · SheetStyle.meta_row)로 옮겼다
 	# 11/20 사용자: 디테일창의 특기 열고 닫기를 없앤다(가진 특기만 고정). 그 자리에 넣었던 장수 열전은 같은 날 사용자 뜻으로 다시 뺐다
-	var kit_card := Kit.on(k)      # 11/27 키트 장수(신화) —— 기술 영역을 Q · W · E · R · P 다섯 줄로, 일반 특기는 보이지 않는다
+	var kit_card := Kit.on(k)      # 11/27 키트 장수(신화) —— 기술 영역을 Q · W · E · R · P 다섯 줄로, 일반 특기는 특기판 · 아래 「특기」 묶음 (11/29 저녁 Kit.KIT_GENERAL)
 	var tbd := TraitBoard.new()
 	tbd.fixed = true
 	st.add_child(tbd.setup(k))
@@ -4193,7 +4196,7 @@ func card_info(k: String, tab := -1, inyeon_name := "") -> void:
 	var folds := UI.vbox(0)          # 11/3 사용자: 접힌 기술 · 특기 · 선호 대열 사이를 좁힌다
 	ability.add_child(folds)
 	var tl := DB.trait_list(k)
-	var tn := [] if kit_card else tl.filter(func(x): return not x.unique)      # 고유 특기는 위 능력 카드에 · 키트 장수는 일반 특기를 쓰지 않는다
+	var tn := tl.filter(func(x): return not x.unique)      # 고유 특기는 위 능력 카드에 (키트 장수는 키트 줄 P) · 11/29 저녁 키트 장수도 일반 특기 묶음을 키트 다섯 줄 아래에 (Kit.KIT_GENERAL)
 	if not tn.is_empty():
 		# 11/20 사용자: "특기 아이콘화" —— 글 줄 나열 대신 계열 기호 칸 격자 + 고른 특기 설명 한 칸 (_trait_icons)
 		var tv := UI.vbox(UI.SP_S)      # 11/9 사용자: 특기 펼치기 버튼 제거 —— 늘 펼쳐 둔다
@@ -5181,7 +5184,7 @@ func _skills_section(k: String, compact := false, live := false, ups: Array = []
 ##   2칸을 채우면 나머지 줄의 강화 효과는 흐리게. 가지지 않은 장수(조합법 · 도감에서 볼 때)는 보기만.
 ## 글은 모두 data/kit.json (UI.kit_text) —— 카드의 옛 sks 이름 · 설명은 키트 장수에게 맞지 않는다.
 ## 편성 화면에서는 강화 줄의 칩을 끌어 장수 위에 놓아 강화한다 (DeployPage —— 같은 확인 창).
-## 이 장수의 특기는 고유 특기(P) 하나만 보인다 —— 일반 특기 묶음 · 특기판 · 고유기 카드는 그리지 않는다 (card_info · TraitBoard · CardTile.draw_traits)
+## 고유 특기는 P 줄 · 고유기는 R 줄로 보인다 (고유기 카드는 그리지 않는다). 11/29 저녁부터 일반 특기는 특기판 · 「특기」 묶음 · 카드 칩에 보통 장수처럼 (Kit.KIT_GENERAL)
 
 ## 키트 강화(전공)를 쓰는 판인가 —— 혼자 하기는 늘, 온라인은 서버가 아는 판 (방 정보 kit —— 옛 서버는 없어 숨긴다)
 func kit_on() -> bool:

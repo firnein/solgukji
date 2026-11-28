@@ -22,9 +22,9 @@ var fixed := false           # 펼칠 수 없다 —— 가진 특기만 (아이
 func setup(id: String, n_cols := 5) -> TraitBoard:
 	k = id
 	cols = n_cols
-	var kit_card: bool = preload("res://scripts/kit.gd").on(k)      # 11/27 키트 장수(신화)는 일반 특기를 쓰지 않는다 —— 판이 빈다 (고유 특기 P 는 따로 보인다)
+	# 11/29 저녁 키트 장수도 일반 특기를 받는다 (Kit.KIT_GENERAL) —— trait_list 가 이미 규칙대로 거른다 (끄면 키트 장수 판이 빈다). 고유 특기 P 는 따로 보인다
 	for t in DB.trait_list(k):
-		if not t.unique and not kit_card:
+		if not t.unique:
 			_mine[t.name] = t
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if not DB.general_traits_on:      # 11/29 일반 특기 시스템 제거 —— 판을 비우고 '모두 ▾' 도 두지 않는다 (고유 특기는 UI.unique_chips 로 따로)
