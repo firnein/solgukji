@@ -15,8 +15,8 @@ func _ready() -> void:
 	var a := Decks.make_mix(Decks.PRESETS[1].counts, rng)
 	var b := Decks.make_mix(Decks.PRESETS[1].counts, rng, Decks.pv(a))
 	var st := {"seed": 4242, "knobs": {"int_mul": 1.25, "ults_enabled": true},
-		"A": {"deck": a, "form": "hagik", "tac": Run.TACS.keys()[0], "morale": 120, "equip": true},
-		"B": {"deck": b, "form": "bongsi", "tac": Run.TACS.keys()[-1], "morale": 90, "equip": false}}
+		"A": {"deck": a, "form": "hagik", "morale": 120, "equip": true},
+		"B": {"deck": b, "form": "bongsi", "morale": 90, "equip": false}}
 	# 1. 왕복
 	var text := Share.encode(st)
 	_ok(text.begins_with(Share.PREFIX) and not text.contains("\n") and text.length() < 600, "글 모양 (%d자)" % text.length())
@@ -48,7 +48,7 @@ func _ready() -> void:
 	var od := Share.decode(old)
 	_ok(od.ok and od.missing == ["없는장수_xyz"] and od.state.A.deck == [a[0]], "없는 장수 건너뜀")
 	_ok(od.warn.size() == 1 and str(od.warn[0]).contains("0.0z"), "버전 다름 경고")
-	_ok(od.state.A.form == "eorin" and od.state.A.morale == 150 and od.state.A.tac == "균형", "이상한 값은 기본값으로")
+	_ok(od.state.A.form == "eorin" and od.state.A.morale == 150 and not od.state.A.has("tac"), "이상한 값은 기본값으로 · 옛 글의 작전은 버림")
 	# 5. 실험실 장면 (배포판과 같은 경로) —— 공유 글 복사 → 다른 설정 → 불러오기 → 같은 설정 · 나가면 엔진 수치 되돌림
 	_ok(ResourceLoader.exists(LabScene), "실험실 장면이 scenes/ 에 있다")
 	var int0 := RtBattle.int_mul
@@ -101,7 +101,7 @@ func _ready() -> void:
 	var kb = kr.roster.filter(func(u): return u.camp == "B")[0].get("kit")
 	_ok(ka == ["q", "r"] and kb == ["p"], "결과 명단에 강화 칸 (%s · %s)" % [str(ka), str(kb)])
 	lab._report([kr], "점검")
-	_ok(lab.out.get_parsed_text().contains("◆QR") and lab.out.get_parsed_text().contains("◆P"), "결과표에 강화 칸")
+	_ok(lab.out.get_parsed_text().contains("◆Q ") and lab.out.get_parsed_text().contains("◆P "), "결과표에 강화 칸 · 강화 이름")
 	var kt: String = lab._share_text()
 	var kd := Share.decode(kt)
 	_ok(kd.ok and kd.state.kit_all and kd.state.A.kit == {myth: ["q", "r"]} and kd.state.B.kit == {imm: ["p"]}, "공유 글에 강화 · 스위치")
