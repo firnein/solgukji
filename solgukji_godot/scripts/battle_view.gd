@@ -75,6 +75,8 @@ var fixed_seed := -1         # 0 이상이면 같은 전투를 다시 만든다 
 var slow_t := 0.0           # 고유기 슬로모션이 남은 시간 (실시간)
 const CLASH_STAGGER := 0.55 # 11/26 받아치기 묶음의 고유기가 잇달아 터지는 간격 (전장 시간) —— 같은 순간에 겹치면 이펙트가 서로 묻힌다
 var _clash_gap_until := -99.0
+var _ult_imp_until := -99.0   # 11/28 막 시작한 고유기가 맞는 순간(ULT_DELAY) + 첫 터짐(CLASH_IMP_SHOW)을 보일 때까지 —— 받아치기 컷인은 그 뒤에 (_clash_cut_waits)
+const CLASH_IMP_SHOW := 0.6   # 11/28 사용자: "받아치기에 연출 이펙트가 빠진듯" —— 받아치기 사선 컷인이 바로 앞 고유기의 맞는 순간을 덮었다. 그 고유기의 첫 터짐을 이만큼(전장 시간) 보여 준 뒤 컷인
 const CLASH_BAND := false   # 11/26 받아치기 컷인 모양 —— false: 화면 전체 사선 컷인(원래) · true: 위쪽 작은 띠 (전투 화면을 덮지 않는다)
 const CLASH_T := 1.8         # 11/25 고유기 받아치기 사선 컷인 길이 (실시간 초) —— 양쪽 고유기가 터지는 본 연출은 그 뒤 기존대로
 const CUT_T := 1.8           # 고유기 컷인 길이 (실시간 초) —— 11/4 1.6 → 0.95, 11/6 사용자: 초상 · 글이 너무 빨리 사라진다 → 1.8 (터지는 순간은 컷인이 걷힌 뒤)
@@ -1420,6 +1422,7 @@ func _begin() -> void:
 	clock = 0.0
 	gi = 0
 	_ahead.clear()
+	_ult_imp_until = -99.0
 	_clash_gap_until = -99.0      # 11/27 지난 판의 받아치기 간격이 남아, 같은 화면으로 다음 판을 틀면 받아치기 고유기들이 지난 판의 마지막 받아치기 시각까지 기다렸다 (판마다 비운다)
 	pending.clear()
 	due.clear()
@@ -1513,6 +1516,8 @@ func _build_timeline(rebuild := false) -> void:
 		var fx: String = e.get("fx", "")
 		if fx == "ult":
 			g.ult = e
+		elif fx == "ult_clash":      # 11/28 받아치기 사선 컷인을 띄우는 묶음 —— 앞 고유기의 맞는 순간을 덮지 않게 기다린다 (_clash_cut_waits)
+			g["clash_cut"] = true
 		elif fx == "inyeon_fin" or fx == "inyeon_theme":
 			g.fin = e
 		elif fx == "skill":
@@ -1728,6 +1733,8 @@ func _process_inner(dt: float) -> void:
 			var gq: Dictionary = groups[gj]
 			if (gq.ult != null or gq.fin != null) and (hold or _ult_waits(gq)):
 				hold = true
+			elif bool(gq.get("clash_cut", false)) and (hold or _clash_cut_waits()):      # 11/28 받아치기 컷인 묶음도 차례를 지킨다 (뒤의 묶음 고유기는 컷인 뒤에)
+				hold = true
 			else:
 				_start_group(gq)
 				_ahead[gj] = true
@@ -1764,7 +1771,17 @@ func _ult_waits(g: Dictionary) -> bool:
 		return false
 	if (slow_t > 0 or hud.cut != null) and (bool(g.get("big", true)) or hud.cut != null):
 		return true
+	if hud._clash_q != null:      # 11/28 걷힌 컷인 뒤에 받아치기 컷인이 줄 서 있다 —— Hud._process 가 화면보다 늦게 돌아, 그 사이 시작한 고유기의 맞는 순간을 컷인이 덮었다
+		return true
 	return clock < _clash_gap_until and bool(g.ult.get("clash", false))
+
+
+## 11/28 받아치기 컷인(ult_clash)이 든 묶음이 지금 기다려야 하는가 —— 다른 컷인이 떠 있거나(받아치기 컷인끼리는 덮어썼다),
+## 막 시작한 고유기가 아직 맞는 순간 · 첫 터짐을 보이기 전이면 (사선 컷인이 화면을 덮어 그 고유기 이펙트가 빠진 것처럼 보였다)
+func _clash_cut_waits() -> bool:
+	if not Type2View.painting_on():      # 사선 컷인은 삽화 화면만
+		return false
+	return hud.cut != null or hud._clash_q != null or clock < _ult_imp_until
 
 
 ## 전환점 (11/4 연출 점검) —— 화면에 보이는 병력 비율이 뒤집히는 순간 "전세 역전!" (한 판 둘까지)
@@ -2513,6 +2530,7 @@ func remark_ults() -> void:
 func _start_ult(g: Dictionary) -> void:
 	var sq: Squad = field.squads[g.who]
 	var u: Dictionary = g.ult
+	_ult_imp_until = maxf(_ult_imp_until, clock + ULT_DELAY + CLASH_IMP_SHOW)      # 11/28 이 고유기의 맞는 순간이 보이기 전에는 받아치기 컷인을 띄우지 않는다
 	hud.charge_end(g.who)      # 기 모으기 표시는 컷인이 뜨면 걷는다
 	# 11/27 키트 R —— 컷인 · 말풍선에 R 딱지(강화된 칸이면 ◆), 삽화에 금빛 햇살 고리와 맞은 부대의 여덟 갈래 별 (큰 컷인 · 가벼운 고유기 · 받아치기 · 인연 합류 모두)
 	var kq := _kit_of(u)
