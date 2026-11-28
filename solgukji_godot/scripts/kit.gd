@@ -47,7 +47,7 @@ static var min_tier := 8             # 이 등급 이상만 (11/27 "일단은 �
 ##   Kit.on 이 참 → 기술 Q · W · E(data/kit.json 의 불멸 칸) · 재사용 대기 · 고유기 R · 고유 특기 P · 강화 UI · 전공 · 전투 딱지 · 이펙트가 신화와 같은 길로 따라온다.
 ##   false 면 불멸 칸 자료를 읽지 않는다 (cell 이 빈 사전) —— 전투 결과 · 화면이 예전 그대로.
 ##   온라인은 서버와 클라이언트가 같은 값을 써야 한다 (정책 kit 은 양쪽이 Kit.norm 으로 거른다) —— 이 상수를 바꾼 빌드를 서버 · APK · EXE 에 함께 낸다
-const IMMORTAL_ON := false
+const IMMORTAL_ON := true      # 11/28 사용자 "키트 다 켜, 강화만 신화에 남겨둠" (강화는 Kit.can_up —— 신화만)
 const IMMORTAL_TIER := 7
 static var immortal := IMMORTAL_ON   # 점검(tests/kit_engine --immortal)만 바꾼다 —— 게임은 위 상수를 따른다
 
@@ -55,10 +55,10 @@ static var immortal := IMMORTAL_ON   # 점검(tests/kit_engine --immortal)만 �
 ##   TRANS_ON: 초월(6성 카드 · 적 전용 · 은퇴 제외 · 고유기가 있는 15명)   KIIN_ON: 기인(kind "kiin" —— 카드 등급은 전설 5, 고유기가 있는 22명)
 ##   true 로 바꾸면 그 등급이 한 번에 키트 장수가 된다 (data/kit.json 의 그 등급 칸 · 표는 docs/초월기인_키트표.md). false 면 그 칸 자료를 읽지 않는다 —— 예전 그대로.
 ##   고유기 수치는 DB.ult_of 가 초월 배율(tier6_scale)로 줄인다 (기인도 같다 —— 카드 등급 5 는 tier7_scale 쪽이 아니다)
-const TRANS_ON := false
+const TRANS_ON := true      # 11/28 사용자 "키트 다 켜, 강화만 신화에 남겨둠" (강화는 Kit.can_up —— 신화만)
 const TRANS_TIER := 6
 static var trans := TRANS_ON         # 점검(tests/kit_engine --trans)만 바꾼다
-const KIIN_ON := false
+const KIIN_ON := true      # 11/28 사용자 "키트 다 켜, 강화만 신화에 남겨둠" (강화는 Kit.can_up —— 신화만)
 static var kiin := KIIN_ON           # 점검(tests/kit_engine --kiin)만 바꾼다
 
 ## ★ 강화는 신화만 (11/27 사용자 "qwer 이 적용된 모든 장수는 ui 에 qwer 반영, 단 신화를 제외한 등급에는 강화할 수 없음")

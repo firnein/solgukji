@@ -825,7 +825,7 @@ func _deck_row(cp: String, i: int, k: String) -> Control:
 				b.add_theme_color_override("font_color", sc)
 			b.tooltip_text = _slot_tip(k, slot) if has_cell else "%s —— 칸 자료가 없다" % Kit.SLOT_N[slot]
 			if not can:
-				b.tooltip_text += "\n(강화는 신화만 —— 「불멸 · 초월 · 기인 키트 켜기」를 켜면 이 등급도)"
+				b.tooltip_text += "\n(강화는 신화만 —— 「불멸 · 초월 · 기인도 강화 칸 열기」를 켜면 이 등급도)"
 			elif not on and have.size() >= Kit.MAX_UP:
 				b.tooltip_text += "\n(장수당 %d칸까지 —— 다른 칸을 풀면 고를 수 있다)" % Kit.MAX_UP
 			b.toggled.connect(func(x): _toggle_kit(cp, k, slot, x))
@@ -1045,7 +1045,7 @@ func _run_col() -> Control:
 	v.add_child(r3)
 	# 키트 스위치
 	_kit_all_box = CheckBox.new()
-	_kit_all_box.text = "불멸 · 초월 · 기인 키트 켜기 (실험실 안에서만)"
+	_kit_all_box.text = "불멸 · 초월 · 기인도 강화 칸 열기 (실험실 안에서만 —— 키트는 게임에서 이미 켜져 있다)"
 	_kit_all_box.add_theme_font_size_override("font_size", 13)
 	_kit_all_box.tooltip_text = "게임에서는 꺼져 있는 불멸 · 초월 · 기인 키트(Q~P)와 강화를 이 창에서만 켠다. 나가면 원래대로"
 	_kit_all_box.toggled.connect(_set_kit_all)

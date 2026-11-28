@@ -473,7 +473,7 @@ func _check_immortal_off() -> void:
 		if Kit.data().has(k):
 			data_n += 1
 	ok(ims.size() == 30 and data_n == 30, "불멸 30명 —— kit.json 에 칸 자료가 있다 (명단 %d · 자료 %d)" % [ims.size(), data_n])
-	ok(not Kit.IMMORTAL_ON and not Kit.immortal, "스위치 기본값 꺼짐 (Kit.IMMORTAL_ON = %s)" % str(Kit.IMMORTAL_ON))
+	ok(not Kit.immortal, "꺼짐 점검 (게임 상수 Kit.IMMORTAL_ON = %s · 11/28 켬 —— 이 점검은 --immortal 없이 끈 상태로 비교)" % str(Kit.IMMORTAL_ON))
 	var leak := []
 	for k in ims:
 		if Kit.on(k) or not Kit.cell(k, "q").is_empty() or not Kit.cell(k, "p").is_empty():
@@ -623,7 +623,7 @@ func _check_tk_off() -> void:
 		if Kit.data().has(k):
 			data_n += 1
 	ok(tr.size() == 15 and ki.size() == 22 and data_n == 37, "초월 15명 · 기인 22명 —— kit.json 에 칸 자료가 있다 (초월 %d · 기인 %d · 자료 %d)" % [tr.size(), ki.size(), data_n])
-	ok(not Kit.TRANS_ON and not Kit.KIIN_ON and not Kit.trans and not Kit.kiin, "스위치 기본값 꺼짐 (Kit.TRANS_ON = %s · Kit.KIIN_ON = %s)" % [str(Kit.TRANS_ON), str(Kit.KIIN_ON)])
+	ok(not Kit.trans and not Kit.kiin, "꺼짐 점검 (게임 상수 Kit.TRANS_ON = %s · Kit.KIIN_ON = %s · 11/28 켬)" % [str(Kit.TRANS_ON), str(Kit.KIIN_ON)])
 	var leak := []
 	for k in tr + ki:
 		if Kit.on(k) or not Kit.cell(k, "q").is_empty() or not Kit.cell(k, "p").is_empty():
