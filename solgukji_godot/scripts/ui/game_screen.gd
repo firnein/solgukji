@@ -5239,7 +5239,9 @@ func _kit_section(k: String) -> Control:
 	var full: bool = ups.size() >= Kit.MAX_UP
 	var box := UI.vbox(3)
 	box.name = "KitSection"
-	var head := SheetStyle.section("장수 키트", "" if can_up else ("Q · W · E 일반기술 · R 고유기 · P 고유 특기" if upg else "강화는 신화 장수만"))
+	var have := Kit.SLOTS.filter(func(sl): return not Kit.cell(k, sl).is_empty())      # 11/29 있는 칸만 (낮은 등급 자동 키트는 Q · R · P 일부만 —— 없는 칸은 숨긴다)
+	var legend := " · ".join(have.map(func(sl): return "%s %s" % [Kit.SLOT_N[sl], Kit.SLOT_KIND[sl]]))
+	var head := SheetStyle.section("장수 키트", "" if can_up else legend)
 	if can_up:
 		var hl := UI.lbl("가진 %s" % Kit.CUR_N, SheetStyle.FS_SUB, SheetStyle.DIM)
 		hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -5274,6 +5276,7 @@ func _kit_section(k: String) -> Control:
 	for e in _skill_entries(k).filter(func(x): return str(x.kind) != "skill"):      # 11/27 사용자 "잔기술도 넣어줬으면" —— 잔기술(연계) · 이탈기를 키트 묶음 맨 아래 한 줄로 (따로 「그 밖의 기술」 묶음을 두지 않는다)
 		box.add_child(_kit_minor_row(e))
 	_kit_flash.erase(k)      # 방금 강화한 줄의 번쩍임은 한 번만
+	box.visible = box.get_child_count() > 1      # 칸도 잔기술도 없는 장수(1성 일부)는 묶음 머리만 남지 않게 숨긴다
 	return box
 
 
@@ -5385,7 +5388,7 @@ func _kit_row(k: String, slot: String, can_up: bool, ups: Array, show_up := true
 	return pc
 
 
-## 키트 묶음의 잔기술 한 줄 —— 칸 딱지 대신 먹빛 「연」 딱지, 이름 · 언제 / 하는 일 (강화 없음)
+## 키트 묶음의 잔기술 한 줄 —— 칸 딱지 대신 먹빛 딱지(잔기술 「평」 · 이탈기 「회」), 이름 · 발동 조건 칩(짧게 —— 이탈기는 「이탈」) · 주기 / 하는 일 (강화 없음)
 func _kit_minor_row(e: Dictionary) -> Control:
 	var pc := PanelContainer.new()
 	var sb := UI.flat(SheetStyle.WELL, Color(SheetStyle.DIM, 0.30), 1, 6, 0)
@@ -5400,14 +5403,18 @@ func _kit_minor_row(e: Dictionary) -> Control:
 	pc.add_child(rows)
 	var h := UI.hbox(UI.SP_S)
 	rows.add_child(h)
-	var bd := SheetStyle.slot_badge("연", Color("#8a8f9c"), 24.0)
+	var bd := SheetStyle.slot_badge(SkillPanel.minor_badge(e), SkillPanel.MINOR_COL, 24.0)      # 11/29 「연」 → 잔기술 「평」 · 이탈기 「회」 + 옆에 실제 발동 조건을 짧게 (SkillPanel.minor_tag)
 	bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(bd)
 	var nl := UI.lbl(str(e.get("name", "")), SheetStyle.FS_VALUE, SheetStyle.TEXT, true)
 	nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(nl)
-	var wl := UI.lbl("잔기술 · " + str(e.get("when", "")).replace("
-", " "), SheetStyle.FS_SUB, SheetStyle.DIM)
+	var tg := SheetStyle.chip(SkillPanel.minor_tag(e), SkillPanel.MINOR_COL.lightened(0.3), "line")
+	tg.name = "KitMinorTag"
+	tg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(tg)
+	var per := str(e.get("period", ""))
+	var wl := UI.lbl(("%s마다" % per) if per != "" and not per.begins_with("재사용") else per, SheetStyle.FS_SUB, SheetStyle.DIM)
 	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wl.clip_text = true
@@ -5421,17 +5428,6 @@ func _kit_minor_row(e: Dictionary) -> Control:
 	ef.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ind.add_child(ef)
 	return pc
-
-
-## 키트 장수의 나머지 기술 —— 잔기술(연계) · 이탈기 (기술 셋은 키트 줄 Q · W · E 에 있다). 없으면 null
-func _kit_rest_skills(k: String) -> Control:
-	var items := _skill_entries(k).filter(func(e): return str(e.kind) != "skill")
-	if items.is_empty():
-		return null
-	var box := UI.vbox(6)
-	box.add_child(SheetStyle.section("그 밖의 기술", "%d종" % items.size()))
-	box.add_child(SkillPanel.new().setup(items))
-	return box
 
 
 ## 강화 확인 창 —— 11/27 "강화 시도 페이지 폴리싱": 무엇이 어떻게 바뀌나가 한눈에.

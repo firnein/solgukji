@@ -2,8 +2,32 @@ extends PanelContainer
 ## 세 장수 정보창이 공유하는 기술 목록. 이름·주기 / 효과 / 조건의 순서로 읽는다.
 const SS := preload("res://scripts/ui/sheet_style.gd")
 const Kit := preload("res://scripts/kit.gd")
+const MINOR_COL := Color("#8a8f9c")      # 잔기술 「평」 · 이탈기 「회」 딱지 색 (칸 Q · W · E · R · P 색과 겹치지 않는 먹빛)
+
+
+## 11/29 사용자 —— 잔기술(평타 대신 나가는 작은 기술) 딱지 「평」, 이탈기(붙잡히면 떼어 내는 기술 · 회피) 딱지 「회」
+static func minor_badge(e: Dictionary) -> String:
+	return "회" if str(e.get("kind", "")) == "escape" else "평"
 var entries := []
 var rows := {}
+
+
+## 11/29 잔기술 줄의 짧은 발동 조건 —— 「연계」 대신 실제 조건을 짧게 (이탈기는 「이탈」). e = 정보창 기술 항목 (condition · kind)
+##   "공격 3번에 한 번" → "3번째 공격" · "돌격 적중 뒤 공격" → "돌격 적중 뒤" · "공격 시 발동" → "공격할 때"
+static func minor_tag(e: Dictionary) -> String:
+	if str(e.get("kind", "")) == "escape":
+		return "이탈"
+	var s := str(e.get("condition", "")).strip_edges()
+	var re := RegEx.create_from_string("^공격 (\\d+)번에 한 번$")
+	var m := re.search(s)
+	if m != null:
+		return "%s번째 공격" % m.get_string(1)
+	if s == "공격 시 발동" or s == "":
+		return "공격할 때"
+	for tail in [" 공격"]:
+		if s.ends_with(tail) and s.length() > tail.length() + 1:
+			s = s.substr(0, s.length() - tail.length())
+	return s
 
 class RuntimeRow extends MarginContainer:
 	var pulse := 0.0
@@ -93,6 +117,10 @@ func setup(items: Array, compact := false) -> Control:
 			var badge := SS.slot_badge(str(Kit.SLOT_N[slot]), Color(str(Kit.SLOT_COL[slot])), 18.0)
 			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			header.add_child(badge)
+		elif entry.kind == "minor" or entry.kind == "escape":      # 11/29 잔기술 「평」 · 이탈기 「회」 먹빛 딱지 (정보창 키트 묶음의 잔기술 줄과 같다)
+			var mb := SS.slot_badge(minor_badge(entry), MINOR_COL, 18.0)
+			mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			header.add_child(mb)
 		var symbol := Icons.View.new(symbol_name, color, 15)
 		symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		header.add_child(symbol)
@@ -138,7 +166,7 @@ func setup(items: Array, compact := false) -> Control:
 			body.add_child(up)
 		var footer := UI.hbox(5)
 		footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var category := UI.lbl("이탈" if entry.kind == "escape" else ("연계" if entry.kind == "minor" else "발동"), 10, color)
+		var category := UI.lbl("이탈기" if entry.kind == "escape" else ("잔기술" if entry.kind == "minor" else "발동"), 10, color)      # 11/29 「연계」는 뜻이 흐렸다 —— 잔기술(평타 대신 조건이 맞으면 나가는 작은 기술) · 이탈기
 		category.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		footer.add_child(category)
 		var condition := UI.lbl(entry.condition, 11 if compact else 12, SS.DIM)

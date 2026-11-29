@@ -989,7 +989,10 @@ func _kit_block(cp: String, i: int, k: String) -> Control:
 			pc.gui_input.connect(func(ev):
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 					_toggle_kit(cp, k, slot, not on))
+		var no_up: bool = str(tx.up_n) == ""      # 11/29 강화 칸이 없는 칸 (낮은 등급 자동 키트) —— 강화 글 대신 기술 이름 · 대기 · 하는 일
 		var head := ("◆%s %s" % [Kit.SLOT_N[slot], tx.up_n]) if on else ("%s 강화: %s" % [Kit.SLOT_N[slot], tx.up_n])
+		if no_up:
+			head = ("%s %s  %s" % [Kit.SLOT_N[slot], tx.name, tx.when]).strip_edges()
 		if detail:
 			var v := VBoxContainer.new()
 			v.add_theme_constant_override("separation", 0)
@@ -1002,6 +1005,7 @@ func _kit_block(cp: String, i: int, k: String) -> Control:
 			var ul := _lbl("%s — %s" % [("◆ 강화 " + str(tx.up_n)) if on else ("강화: " + str(tx.up_n)), tx.up_d], 11, col.lightened(0.35) if on else Color(COL_DIM, 0.55 if dead else 1.0))
 			ul.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(ul)
+			ul.visible = not no_up
 			for c in v.get_children():
 				c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pc.add_child(v)
@@ -1009,10 +1013,10 @@ func _kit_block(cp: String, i: int, k: String) -> Control:
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 4)
 			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var hl := _lbl(head, 11, col.lightened(0.3) if on else Color(col, 0.45 if dead else 0.8))
+			var hl := _lbl(head, 11, col.lightened(0.3) if on else Color(col, 0.8 if no_up else (0.45 if dead else 0.8)))
 			hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			h.add_child(hl)
-			var dl := _lbl("— " + str(tx.up_d), 11, Color("#e8ecf4") if on else Color(COL_DIM, 0.55 if dead else 0.95))
+			var dl := _lbl("— " + str(tx.d if no_up else tx.up_d), 11, Color("#e8ecf4") if on else Color(COL_DIM, 0.55 if dead else 0.95))
 			dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			dl.clip_text = true
 			dl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

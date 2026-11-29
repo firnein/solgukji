@@ -47,6 +47,7 @@ func _solo(seed_: int) -> Run:
 func _ready() -> void:
 	PlayLog.enabled = false
 	Run.dev_immortal = true
+	Kit.low = false      # 11/29 낮은 등급 자동 키트(Kit.LOW_ON)를 끈다 —— 이 점검은 신화 강화 흐름과 「키트가 아닌 장수」 비교를 본다 (자동 키트는 tests/lowkit_check)
 	var myths: Array = DB.C.keys().filter(func(k): return Kit.on(k))
 	myths.sort()
 	ok(myths.size() >= 2, "키트 장수(신화) %d명 —— %s" % [myths.size(), " · ".join(myths.map(func(k): return str(DB.C[k].name)))])

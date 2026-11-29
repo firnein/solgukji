@@ -26,6 +26,7 @@ func _ready() -> void:
 		var kv := s.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	out = str(args.get("out", "user://"))
+	Kit.low = false      # 11/29 낮은 등급 자동 키트(Kit.LOW_ON)를 끈다 —— 이 점검은 신화 강화 흐름과 「키트가 아닌 장수」 비교를 본다 (자동 키트는 tests/lowkit_check)
 	headless = DisplayServer.get_name() == "headless"
 	PlayLog.enabled = false
 	Run.dev_immortal = true
