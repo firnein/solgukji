@@ -1360,12 +1360,15 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	_mu_pre = 1.0
 	var rpre := _rp_pre     # 11/28 점검 —— 실시간 엔진이 넘긴 옛 병종 배율 몫 (돌격 cav_charge · 책략계 원거리 병종 차)
 	_rp_pre = 1.0
+	var amb := _ambush(a, d)      # 11/29 은신 뒤 첫 공격 (윈드워크) —— 피해 +AMBUSH_X, 치고 나면 은신이 풀린다
 	if hidden_class_on and d.caps.has("도적") and d.c.tag == "도적" and rng.randf() < 0.45:
 		L("mo", "%s 몸을 틀어 흘려냈다" % ga(nm(d)), {"fx": "dodge", "a": a.key, "f": d.key})
 		return
 	var dg := mv(d, "dodge")      # 11/29 보이는 회피 —— 키트 칸 P 수치 (data/kit.json p.m.dodge)
 	if dg > 0.0 and not a.countering and rng.randf() < dg:
 		L("mo", "%s 몸을 틀어 흘려냈다" % ga(nm(d)), {"fx": "dodge", "a": a.key, "f": d.key})
+		if amb:
+			_unhide(a)      # 빗나가도 공격했으니 드러난다
 		return
 	var A := eff(a, "atk")
 	var Dv := eff(d, "def")
@@ -1377,6 +1380,8 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	var op := 1.0 if a.opens >= roundi(turn_mul) else 1.0 + mv(a, "opener")
 	a.opens += 1
 	var dmg := A * (A / (A + Dv)) * m_mul(a) * rnd(0.9, 1.1) * mult * cm * op * (1.0 - mv(d, "dr")) * _amp_once(a)
+	if amb:
+		dmg *= 1.0 + AMBUSH_X
 	var shf := 0.0
 	if shield_enabled:
 		shf = _shield(d, dmg_kind(a))      # 11/8 갑옷 · 결계 —— 피해 종류는 때리는 장수의 병종 (평타 · 기술 · 고유기 · 잔기술 · 반격 모두 여기로 온다). 11/28 곱하기는 _matchup 에서
@@ -1456,6 +1461,9 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	d.last_hit = a
 	_charge(d, a, loss)
 	_paeup_snipe(a, d)
+	if amb:
+		_unhide(a)
+		L("sk", "%s의 기습 —— 은신에서 뛰쳐나와 일격 (피해 +%d%%)" % [nm(a), roundi(AMBUSH_X * 100)], {"fx": "skill", "a": a.key, "name": "기습", "kind": dmg_kind(a)})
 	_paeup_kin(d)
 	var hx := {"fx": _hit_kind, "a": a.key, "f": d.key, "n": loss, "crit": crit, "fire": fm > 1.0, "water": wm > 1.0}
 	if not assists.is_empty():
@@ -2798,7 +2806,23 @@ func _paeup_atk(u: Unit) -> float:
 func _hidden(u: Unit) -> bool:
 	if u.alive and u.sg.has("hide") and _tm < float(u.sg.hide):      # 11/19 여몽 위장 —— 처음 몇 초 표적이 안 된다
 		return true
-	return u.alive and not _paeup.is_empty() and _by_distance() and _tm < 8.0 and _paeup.get("hide:" + u.camp) == u
+	return u.alive and not _paeup.is_empty() and _by_distance() and _tm < 8.0 and _paeup.get("hide:" + u.camp) == u and not u.sg.has("unhid")
+
+
+## 11/29 은신 뒤 첫 공격 (윈드워크) —— 사용자 "은신하고 계속 평타를 몇 번이나 때리는데 대처가 안 된다".
+## 숨은 부대가 적을 치면 그 한 번은 피해 +AMBUSH_X, 그리고 바로 드러난다 (반격은 공격이 아니다)
+const AMBUSH_X := 0.5
+
+
+func _ambush(a: Unit, d: Unit) -> bool:
+	return not a.countering and a.camp != d.camp and _hidden(a)
+
+
+## 은신을 지금 끝낸다 —— 타이머 은신(sg.hide)은 지금 시각으로, 패업 개전 은신(감녕 백기야습)은 꺼짐 표시로
+func _unhide(u: Unit) -> void:
+	if u.sg.has("hide"):
+		u.sg["hide"] = minf(float(u.sg.hide), _tm)
+	u.sg["unhid"] = true
 
 
 ## 장료 위진소요진 —— 적이 거리를 두 배로 치는 장료인가
