@@ -1014,24 +1014,25 @@ func _ult_confuse_morale(u, up: Dictionary, hits: Array, _foes_: Array, _allies_
 		_kup(u, "r", "겁먹은 적 %d부대가 혼란에 빠진다" % n, first)
 
 
-## 여포 난무 —— 무너뜨린 적 하나마다 방천화극(Q)을 즉시 한 번
-func _ult_recast_q_kills(u, up: Dictionary, hits: Array, foes: Array, allies: Array) -> void:
-	var n := 0
-	for t in hits:
-		if not t.alive and t.camp != u.camp:
-			n += 1
-	n = mini(n, int(up.get("max", 3)))
-	if n <= 0 or _busy:
+## 여포 난무 —— 고유기 뒤, 맞은 적 가운데 병력 비율이 가장 낮은 적 최대 max 부대에 방천화극(Q)을 하나씩 즉시
+## (11/29 사용자 A: 예전 '무너뜨린 적 하나마다'는 고유기 한 부대 상한 · 즉사 20% 때문에 씨앗 300개에서 한 번도 안 터졌다)
+func _ult_recast_q_kills(u, up: Dictionary, hits: Array, _foes_: Array, allies: Array) -> void:
+	if _busy:
+		return
+	var pool: Array = hits.filter(func(t): return t.alive and t.camp != u.camp)
+	pool.sort_custom(func(x, y): return x.troops / x.max < y.troops / y.max if x.troops / x.max != y.troops / y.max else str(x.key) < str(y.key))
+	pool = pool.slice(0, int(up.get("max", 3)))
+	if pool.is_empty():
 		return
 	_busy = true
 	var nm := str(Kit.cell(u.c.id, "r").get("up", {}).get("n", ""))
-	for i in n:
-		if not u.alive or not foes.any(func(o): return o.alive):
-			break
+	for t in pool:
+		if not u.alive or not t.alive:
+			continue
 		_stat(u, "r")
 		b._ai += 1
 		b._who = u.key
-		fire(u, 0, foes, allies, {"kup": nm, "again": true}, true)
+		fire(u, 0, [t], allies, {"kup": nm, "again": true}, true)      # 그 적 하나만 노린다
 		u.in_skill = false
 		b._sk_on = false
 		b.check_rout()
