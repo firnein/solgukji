@@ -112,10 +112,12 @@ func _check() -> void:
 	var psv_p := 0
 	for e in r[1].ev:
 		var x = e
-		if str(x.get("fx", "")) == "skill":
+		if str(x.get("fx", "")) == "skill" and not str(x.get("t", "")).contains("은신에서"):      # (은신 뒤 첫 공격 「기습」은 카드 기술이 아니다)
 			sk_all += 1
 			if str(x.get("slot", "")) in ["q", "w", "e"]:
 				sk_slot += 1
+			elif sk_all - sk_slot <= 3:
+				print("   칸 없는 기술 사건: ", str(x.get("t", "")), " ", str(x.get("who", "")))
 		if x.has("mn"):
 			minor += 1
 		if str(x.get("fx", "")) == "ult" and str(x.get("slot", "")) == "r":

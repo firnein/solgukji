@@ -197,7 +197,7 @@ func _ready() -> void:
 	await _wait(0.9)
 	var bt2 := _texts(gs._sheet_body)
 	var names_ok := Kit.SLOTS.all(func(sl): return bt2.contains(str(Kit.cell(card, sl).n)))
-	ok(ukey != "" and names_ok and _count(gs._sheet_body, func(n): return n is SheetStyle.SlotBadge) == 5, "전투 장수창 —— 다섯 칸의 이름(kit.json) · 칸 딱지 다섯 (Q · W · E · R · P)")
+	ok(ukey != "" and names_ok and _count(gs._sheet_body, func(n): return n is SheetStyle.SlotBadge and Kit.SLOT_N.values().has(n.letter)) == 5, "전투 장수창 —— 다섯 칸의 이름(kit.json) · 칸 딱지 다섯 (Q · W · E · R · P —— 잔기술 「평」 · 이탈기 「회」 딱지는 빼고 센다)")
 	ok(bt2.contains("강화 · %s" % str(Kit.cell(card, "q").up.n)) and bt2.contains("강화 · %s" % str(Kit.cell(card, "p").up.n)) and not bt2.contains("강화 · %s" % str(Kit.cell(card, "w").up.n)),
 		"전투 장수창 —— 이 전투에서 강화한 칸(Q · P)에만 강화 글")
 	ok(_overflow(gs, gs._sheet_body) == "", "전투 장수창이 시트 폭 안에 있다 %s" % _overflow(gs, gs._sheet_body))
