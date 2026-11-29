@@ -3664,7 +3664,7 @@ func _sk_apply(u: Unit, sk: Dictionary, foes: Array, allies: Array) -> Array:
 				if e.has("morale"): morale_hit(t, e.morale, sk.n, ts.size(), u)
 				if e.has("spd"): add_buff(t, {"stat": "spd", "amt": e.spd.amt, "dur": e.spd.dur}, "sk:" + sk.n)
 				if e.has("foeSpd"): add_buff(t, {"stat": "spd", "amt": e.foeSpd.amt, "dur": e.foeSpd.dur}, "sk:" + sk.n)
-				if e.has("defDown"): _cut(u, t, "def", -float(e.defDown.amt) * eff(t, "def"), sk.n)      # 방어 감소 → 파갑(수치)
+				if e.has("defDown"): add_buff(t, {"stat": "def", "amt": float(e.defDown.amt), "dur": e.defDown.get("dur", 3)}, "sk:" + sk.n)      # 11/29 방어 감소는 적힌 지속만 (예전엔 판 끝까지 쌓이는 파갑 _cut 이라 1:1 에서 방어가 0 가까이 —— 여몽 괄목상대)
 				if e.has("status2"): inflict(u, t, e.status2.k, e.status2.val, int(e.status2.dur))      # 11/27 키트 강화가 덧붙인 두 번째 상태이상 —— 먼저 건다 (한도 2 에 걸리면 기술 본래 상태가 남게)
 				if e.has("status"): inflict(u, t, e.status.k, e.status.val, int(e.status.dur))
 			if e.has("selfBuff"): add_buff(u, e.selfBuff, "sk:" + sk.n)
@@ -3681,7 +3681,7 @@ func _sk_apply(u: Unit, sk: Dictionary, foes: Array, allies: Array) -> Array:
 				if not t.alive: continue
 				int_hit(u, t, e.mult, ts.size())
 				if e.has("morale"): morale_hit(t, e.morale, sk.n, ts.size(), u)
-				if e.has("defDown"): _cut(u, t, "def", -float(e.defDown.amt) * eff(t, "def"), sk.n)      # 방어 감소 → 파갑(수치)
+				if e.has("defDown"): add_buff(t, {"stat": "def", "amt": float(e.defDown.amt), "dur": e.defDown.get("dur", 3)}, "sk:" + sk.n)      # 11/29 방어 감소는 적힌 지속만 (예전엔 판 끝까지 쌓이는 파갑 _cut 이라 1:1 에서 방어가 0 가까이 —— 여몽 괄목상대)
 				if e.has("status2"): inflict(u, t, e.status2.k, e.status2.val, int(e.status2.dur))      # 11/27 키트 강화의 두 번째 상태이상 (위 물리 기술과 같다)
 				if e.has("status"): inflict(u, t, e.status.k, e.status.val, int(e.status.dur))
 				# 11/2 책략 기술의 속도 깎기 (수공 · 혹세의 foeSpd 가 적혀만 있고 쓰이지 않았다)
