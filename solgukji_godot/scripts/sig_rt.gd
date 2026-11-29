@@ -499,7 +499,7 @@ func steer(u, t, pin, desired: Vector2, sp: float) -> Vector2:
 
 func tick(dt: float) -> void:
 	var tm: float = b._tm
-	for u in b.units:
+	for u in b._tick_units():      # 11/29 틱마다 먼저 하는 진영을 바꾼 순서 (거울전 치우침 —— 늘 A 먼저 던지기 · 되받아치기를 했다)
 		if not u.alive or u.m.is_empty():
 			continue
 		# 제자리 —— 고수 · 농성

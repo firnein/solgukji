@@ -1217,7 +1217,7 @@ func _dash_retarget(u: Unit, dead: Unit) -> Unit:
 func _dash_tick() -> void:
 	if _dash.is_empty():
 		return
-	for u in units:
+	for u: Unit in _tick_units():
 		if not _dash.has(u):
 			continue
 		var d: Dictionary = _dash[u]
@@ -1715,9 +1715,15 @@ func _camp_order() -> Array:
 
 ## 이번 틱의 부대 처리 순서 (fair_order) —— 진영을 번갈아, 틱마다 먼저 하는 쪽을 바꿔서
 func _tick_units() -> Array:
-	if not fair_order:
+	if not fair_order or _ord_ab.is_empty():
 		return units
 	return _ord_ba if _tick_b_first else _ord_ab
+
+
+func _tick_camps() -> Array:
+	if not fair_order:
+		return _CAMPS_AB
+	return _CAMPS_BA if _tick_b_first else _CAMPS_AB
 
 
 func _algo_probe() -> void:
@@ -1789,7 +1795,10 @@ func _steer(u: Unit, dir: Vector2, t: Unit) -> Vector2:
 			side = 1.0 if free_p > free_m else -1.0
 		else:
 			var lat := (t.pos - u.pos).dot(perp)
-			side = signf(lat) if absf(lat) > 4.0 else (1.0 if u.slot % 2 == 0 else -1.0)
+			# 11/29 거울전 치우침 —— 노리는 적이 바로 앞이면(거울 배치는 같은 줄끼리 마주 선다) 짝 · 홀 자리로 정하던 쪽을 perp 기준이 아니라
+			# 전장 기준(짝수 자리 +y)으로. perp 는 A(+x 로 감) 에게 +y, B(−x 로 감) 에게 −y 라 같은 자리의 두 부대가 서로 반대로 비켜 갔다
+			var want_y := 1.0 if u.slot % 2 == 0 else -1.0
+			side = signf(lat) if absf(lat) > 4.0 else (want_y if perp.y >= 0.0 else -want_y)
 	if maxf(free_p, free_m) < 6.0:
 		u.steer_side = 0.0
 		return Vector2.ZERO        # 양옆도 막혔다 —— 기다린다 (앞이 열리면 간다)
@@ -2031,7 +2040,7 @@ func _pen_sum(u: Unit, near: Array) -> float:
 ## 겹치지 않게 (11/7 강체) —— 발자국끼리 분리축 판정으로 겹친 만큼 민다. 아군은 ALLY_GAP 틈을 두고, 적은 FOE_MIX 까지만 파고든다.
 ## 병력이 많은 쪽이 덜 밀린다(떠밀기 —— 큰 군세가 작은 부대를 밀어낸다). 몇 번 되풀이해 연쇄 겹침까지 푼다. 밀린 쪽은 그쪽으로 가던 속도를 잃는다
 func _solve() -> void:
-	var live: Array = units.filter(func(o): return o.alive and not _dash.has(o))      # 11/17 돌진 중인 고유기 장수는 대열을 뚫고 지나간다 (닿아 터진 뒤 다시 밀어낸다)
+	var live: Array = _tick_units().filter(func(o): return o.alive and not _dash.has(o))      # 11/29 밀어내기 순서도 틱마다 번갈아 (거울전 치우침) · 11/17 돌진 중인 고유기 장수는 대열을 뚫고 지나간다 (닿아 터진 뒤 다시 밀어낸다)
 	var pre := {}
 	for u in live:
 		pre[u] = u.pos

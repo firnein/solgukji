@@ -2035,7 +2035,7 @@ func _dot_hit(u: Unit, s: Dictionary, amt: float) -> void:
 func tick_status(frac := 1.0, final := true) -> void:
 	var spreads := []
 	var passes := []
-	for u in units:
+	for u: Unit in _tick_units():
 		if not u.alive or u.st.is_empty(): continue
 		for s in u.st:
 			match s.k:
@@ -2834,7 +2834,7 @@ func _pa_wei(o: Unit) -> bool:
 func _paeup_tick(dt: float) -> void:
 	if _paeup.is_empty():
 		return
-	for cp in ["A", "B"]:
+	for cp in _tick_camps():
 		var z = _pa("wei_aura", cp)
 		if z != null:
 			var hit := false
@@ -3152,7 +3152,7 @@ func _steadfast(u) -> float:
 
 
 func check_rout() -> void:
-	for o in units:
+	for o: Unit in _tick_units():
 		if o.alive and o.troops <= 0: rout(o, "병력이 다해 무너졌다", "annihilated")
 	if not _chase_q.is_empty():
 		_do_chase()
@@ -3321,7 +3321,7 @@ func _kiin_open() -> void:
 ## 좌자 봉인 · 초선 이간 —— 개전 (좌자는 KIIN_MID_TURN 에 한 번 더 —— 초선은 개전만)
 func _kiin_wave() -> void:
 	var mid := _turn >= KIIN_MID_TURN
-	for cp in ["A", "B"]:
+	for cp in _tick_camps():
 		var fo := _foe(cp)
 		var foes := units.filter(func(o): return o.camp == fo and o.alive)
 		var zz := _kv(cp, "seal")
@@ -3468,7 +3468,7 @@ func _settle(frac: float, final: bool) -> String:
 				healed = u.key
 		if healed != "" and final:
 			L("hl", "특기로 대오를 추스른다", {"fx": "heal", "f": healed})
-	for u in units:
+	for u: Unit in _tick_units():
 		if not u.alive: continue
 		var r := u.troops / u.max
 		if tac != null and tac.no_rout(u):      # 11/15 군략 부동여산 —— 이 단계 패주 안 함
@@ -4003,6 +4003,16 @@ func _between() -> void:
 
 ## 양쪽 AI 가 고유기 · 군령을 정하는 순서 —— 턴 엔진은 예전대로 A · B. 실시간 엔진이 덮어쓴다
 func _camp_order() -> Array:
+	return ["A", "B"]
+
+
+## 11/29 거울전 치우침 —— 한 틱 안에서 부대 · 진영을 차례로 처리하는 곳(정산의 지속 피해 · 패주 굴림 · 무너짐, 패업 · 기인 틱)의 순서.
+## 턴 엔진은 예전대로 units 순서 · A 먼저. 실시간 엔진(RtBattle)이 틱마다 먼저 하는 진영을 바꾼 순서로 덮어쓴다 (_tick_units · fair_order)
+func _tick_units() -> Array:
+	return units
+
+
+func _tick_camps() -> Array:
 	return ["A", "B"]
 
 

@@ -87,7 +87,7 @@ static func decode(text: String) -> Dictionary:
 ## 실험실과 같은 길로 전투 사전을 만든다 —— 실험실 _bt 가 이것을 부른다 (공유 받은 쪽도 같은 전투)
 static func battle(st: Dictionary, sd: int) -> Dictionary:
 	var r := RandomNumberGenerator.new()
-	r.seed = sd
+	r.seed = hash(str(sd) + "장비")      # 11/29 장비 난수는 전투 난수(같은 시드)와 따로 —— 같은 씨앗이면 A 장비 등급 굴림이 전투 첫 굴림(A 부대 개전 행동 준비)과 같은 수였다
 	return {"kind": "pvp", "a": side_dict(st.A, r), "b": side_dict(st.B, r), "seed": sd,
 		"title": "실험 · 시드 %d" % sd, "foe": "적군", "inputs": []}
 

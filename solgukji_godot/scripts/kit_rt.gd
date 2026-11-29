@@ -152,8 +152,8 @@ func setup() -> void:
 
 func tick(_dt: float) -> void:
 	var tm: float = b._tm
-	for u in ks:
-		if not u.alive:
+	for u in b._tick_units():      # 11/29 틱마다 먼저 하는 진영을 바꾼 순서 (거울전 치우침 —— 늘 A 키트가 먼저 돌았다)
+		if not u.alive or not ks.has(u):
 			continue
 		var up := _up(u, "p")
 		if up.is_empty():
