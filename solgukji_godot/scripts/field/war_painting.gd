@@ -408,9 +408,11 @@ func _record_contact(source: Squad, target: Squad, power: float, magic: bool, pu
 			form.hurt_at[id] = visual_time + offset
 			form.hurt_power[id] = power
 			form.hurt_dir[id] = direction
+		if not reaction and received > 0:
+			break
 		contacts.append({"start": visual_time + offset, "end": visual_time + 0.28 + offset,
 			"at": form.feet[id], "key": target.key, "id": id, "direction": direction,
-			"power": power, "magic": magic, "ranged": source.cls == "ranged"})
+			"power": power, "magic": magic, "ranged": source.cls == "ranged", "reaction": reaction})
 		received += 1
 		if contacts.size() > MAX_CONTACTS:
 			contacts.pop_front()
@@ -1332,6 +1334,10 @@ func _draw_contacts(ci: CanvasItem = null) -> void:
 		var flash := 1.0 - smoothstep(0.025, 0.13, age)
 		var power := 1.0 + float(hit.power) * 0.45
 		var color := JADE if hit.magic else PAPER
+		if not hit.get("reaction", true):
+			if flash > 0.0:
+				ci.draw_circle(p, 1.4, Color(color, flash * 0.65), true, -1.0, true)
+			continue
 		if flash > 0.0:
 			if not hit.ranged:
 				ci.draw_line(p - side * 5.0 * power, p + side * 6.0 * power, Color(color, flash * 0.85), 2.0, true)
@@ -2597,7 +2603,10 @@ func _add_skill_fx(style: String, a: Squad, targets: Array, sc: float, delay: fl
 
 
 func _draw_skill_fx(ci: CanvasItem) -> void:
+	var lead: Dictionary = kit.focus_cast(last_clock)
 	for e: Dictionary in skill_fx_q:
+		if not lead.is_empty() and (lead.slot == "r" or e.a != lead.key or not (lead.vfx as Array).is_empty()):
+			continue
 		var age := last_clock - float(e.start)
 		if age < 0.0:
 			continue

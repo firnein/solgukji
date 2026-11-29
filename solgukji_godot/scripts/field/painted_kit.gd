@@ -337,6 +337,17 @@ func add_shove(key: String, dir: Vector2) -> void:
 
 # ───────── 위층 그리기 (TopEffects) ─────────
 
+## Keep a cast in focus through its impact so rapid overlapping casts do not flicker.
+func focus_cast(clock: float) -> Dictionary:
+	var lead := {}
+	for cast: Dictionary in casts:
+		if clock < float(cast.start) or clock > float(cast.hit) + (0.65 if cast.slot == "r" else 0.42) or cast.slot == "p":
+			continue
+		if lead.is_empty() or (cast.slot == "r" and lead.slot != "r"):
+			lead = cast
+	return lead
+
+
 func draw(ci: CanvasItem) -> void:
 	var t0 := Time.get_ticks_usec()
 	var clock := float(p.last_clock)
@@ -346,15 +357,15 @@ func draw(ci: CanvasItem) -> void:
 	for s: Dictionary in shoves:
 		_draw_shove(s, clock - float(s.start))
 	_marks = 0
-	for i in range(casts.size() - 1, -1, -1):      # 새 발동부터 —— 표식 상한(MAX_MARKS)은 새것이 먼저 쓴다
-		var c: Dictionary = casts[i]
-		_draw_cast(ci, c, clock - float(c.start), lv)
-		if not (c.dsts as Array).is_empty():
-			_draw_hits(c, clock - float(c.hit), lv)
-		if not (c.get("vfx", []) as Array).is_empty():
-			_draw_vfx(c, clock - float(c.hit), lv)
-	for b: Dictionary in bursts:
-		_draw_burst(ci, b, clock - float(b.start), lv)
+	var lead := focus_cast(clock)
+	if not lead.is_empty():
+		_draw_cast(ci, lead, clock - float(lead.start), lv)
+		_draw_hits(lead, clock - float(lead.hit), lv)
+		if not (lead.get("vfx", []) as Array).is_empty():
+			_draw_vfx(lead, clock - float(lead.hit), lv)
+	if lead.get("slot") != "r" and not bursts.is_empty():
+		var burst: Dictionary = bursts.back()
+		_draw_burst(ci, burst, clock - float(burst.start), lv)
 	if _queued:
 		_flush(ci)
 		draw_us += Time.get_ticks_usec() - t0
@@ -598,7 +609,7 @@ func _draw_hits(c: Dictionary, age: float, lv: int) -> void:
 	var foe_cast := str(c.key).begins_with("B")
 	var sz := 9.0 if up else 8.0
 	var cap := 4 if lv >= 3 else (8 if lv >= 2 else MAX_MARKS)
-	for j in dsts.size():
+	for j in mini(dsts.size(), 1):
 		if _marks >= cap:
 			break
 		var dst: Squad = p.v.field.squads.get(dsts[j])
@@ -807,9 +818,11 @@ func _draw_vfx(c: Dictionary, age: float, lv: int) -> void:
 	if src == null:
 		return
 	var kinds: Array = c.vfx
-	if lv >= 3:
+	if str(c.slot) != "r" or lv >= 3:
 		kinds = kinds.slice(0, 1)      # 부하 조절 3단계 —— 주된 종류 하나만
-	var big := VFX_ULT if str(c.slot) == "r" else 1.0
+	var is_ultimate := str(c.slot) == "r"
+	var big := VFX_ULT if is_ultimate else 1.0
+	var fade := 1.0 - smoothstep(0.47, 0.65, age) if is_ultimate else 1.0 - smoothstep(0.28, 0.42, age)
 	var src_at := _feet(src) - Vector2(0, float(p.hero_h.get(src.key, 30.0)) * 0.5)
 	for k in kinds.size():
 		var art := tex("fx/" + str(kinds[k]))
@@ -819,7 +832,7 @@ func _draw_vfx(c: Dictionary, age: float, lv: int) -> void:
 		if str(kinds[k]) in VFX_SELF or (c.dsts as Array).is_empty():
 			who = [src]
 		else:
-			for key in (c.dsts as Array).slice(0, VFX_MAX_DST if lv < 2 else 2):
+			for key in (c.dsts as Array).slice(0, (VFX_MAX_DST if lv < 2 else 2) if str(c.slot) == "r" else 1):
 				var d: Squad = p.v.field.squads.get(key)
 				if d != null:
 					who.append(d)
@@ -842,7 +855,7 @@ func _draw_vfx(c: Dictionary, age: float, lv: int) -> void:
 			_q_vfx.append(at)
 			_q_vfx.append(sz)
 			_q_vfx.append(aj / VFX_LIFE)
-			_q_vfx.append(Color(1, 1, 1, sq.fade))
+			_q_vfx.append(Color(1, 1, 1, sq.fade * fade))
 			_q_vfx.append(flip)
 			_queued = true
 

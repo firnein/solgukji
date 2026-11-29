@@ -3356,6 +3356,15 @@ class Hud extends Control:
 		return n.anchor
 
 	func _visible_kit_tags() -> Array:
+		var painting = view.type2.painting if view.type2 != null else null
+		if painting != null:
+			var lead: Dictionary = painting.kit.focus_cast(float(painting.last_clock))
+			if not lead.is_empty():
+				for i in range(kit_tags.size() - 1, -1, -1):
+					var tag: Dictionary = kit_tags[i]
+					if float(tag.age) >= 0.0 and not tag.pop and tag.key == lead.key and tag.slot == lead.slot:
+						return [tag]
+				return []
 		var visible_tags := []
 		var units := {}
 		for ultimate in [true, false]:
