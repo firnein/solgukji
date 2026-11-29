@@ -1380,7 +1380,7 @@ func passives_of(k: String):
 	if lad != null:
 		out = {"traits": [], "groups": []}
 		var kr: Array = PSV.get("role", {}).get("kiin", {}).get(person(k), ["", 1.0])
-		var kit_on: bool = _kit_script.on(k)
+		var kit_on: bool = _kit_script.on(k) and not _kit_script.is_low(k)      # 11/29 낮은 등급(자동 키트)은 특기를 예전 그대로 (고유 특기가 둘이어도 거르지 않는다)
 		var kit_p: String = _kit_script.p_name(k) if kit_on else ""
 		for e in lad:
 			if c.tier < int(e[1]) or (e.size() > 2 and c.tier > int(e[2])):

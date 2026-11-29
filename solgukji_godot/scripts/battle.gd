@@ -576,7 +576,7 @@ func _kit_unit(u: Unit) -> void:
 		var c2: Dictionary = u.c.duplicate()
 		c2["sks"] = sks
 		u.c = c2
-	if u.ult != null:
+	if u.ult != null and not Kit.is_low(u.c.id):      # 11/29 낮은 등급(자동 키트)은 고유기(전설 미니 고유기)를 예전 리듬 그대로 —— 칸 r 표시만
 		u.ult = Kit.ult_of(str(u.c.id))      # 바탕 배율 + 그 장수 r 칸의 배율
 		if u.ult != null:      # 11/27 고유기는 드물게 · 크게 —— 횟수 상한 · 한 방 상한 · 기 차는 속도 (_gain)
 			u.charges = mini(u.charges, Kit.ult_charges)

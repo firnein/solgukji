@@ -64,6 +64,21 @@ static var trans := TRANS_ON         # 점검(tests/kit_engine --trans)만 바�
 const KIIN_ON := true      # 11/28 사용자 "키트 다 켜, 강화만 신화에 남겨둠" (강화는 Kit.can_up —— 신화만)
 static var kiin := KIIN_ON           # 점검(tests/kit_engine --kiin)만 바꾼다
 
+## ★ 낮은 등급 키트 스위치 (11/29 사용자 "전설 이하의 유닛들도 키트로 바꿔서 모든 일반 스킬을 qwer 쪽으로 맞춤, 2개만 가지고 있는 애들은 qw 로 할당함. ui 정돈.")
+##   LOW_ON: 전설 이하(카드 등급 1 ~ LOW_TIER · 기인 kind 는 KIIN_ON 쪽 · 은퇴 제외)도 키트 장수. data/kit.json 을 손으로 쓰지 않는다 —— 「자동 키트」(auto_cell):
+##     카드의 일반 기술 sks 를 차례대로 Q · W · E (2개면 Q · W, 1개면 Q, 없으면 기술 칸 없음 —— 지금 카드는 1 ~ 3성 0개 · 희귀 · 전설 1개), 고유기(전설 미니 고유기)가 있으면 R, 고유 특기가 있으면 P.
+##     새 기술을 만들지 않는다 (카드 기술 그대로). 재사용 대기 cd = 그 기술의 예전 충전 주기(DB.sk_every_sec: 비용 / 등급 RATE × 행동 간격) × LOW_CD_MUL (0.5초 단위)
+##     vfx 는 기술 종류(kind · tgt · status · 효과 키)로 자동 (auto_vfx). 강화(up)는 없다 (can_up 거짓)
+##   토벌 적(적 전용 카드)도 낮은 등급이면 같은 규칙 (규칙을 하나로 —— 신화 · 불멸의 적 전용 카드는 손으로 쓴 칸이 없어 예전처럼 빠진다)
+##   고유기 리듬(ult_gauge · ult_charges · ult_cap_bonus)은 낮은 등급에 입히지 않는다 —— 전설 미니 고유기는 예전 리듬 그대로 (칸 r 표시만)
+##   false 면 낮은 등급은 예전 그대로 (카드 기술 충전 방식 · 옛 정보창)
+const LOW_ON := true
+const LOW_TIER := 5
+static var low := LOW_ON             # 점검(tests/lowkit_check --low=0)만 바꾼다
+## 충전 주기 → 재사용 대기 배율 —— 충전은 행동할 때만 차는데(사거리 밖에서 걷는 동안은 안 찬다 · 책략계는 0.5배) 재사용 대기는 늘 흐른다.
+##   BU5A 실제 대전 덱으로 전 · 후 기술 횟수를 맞춘 값 (tests/lowkit_check --mode=rate)
+static var low_cd_mul := 1.0
+
 ## ★ 강화는 신화만 (11/27 사용자 "qwer 이 적용된 모든 장수는 ui 에 qwer 반영, 단 신화를 제외한 등급에는 강화할 수 없음")
 ##   불멸 · 초월 · 기인은 스위치를 켜면 키트 장수(Q · W · E · R · P 다섯 줄 · 재사용 대기 · 딱지)가 되지만 강화(전공)는 없다 —— can_up 이 거짓.
 ##   강화 규칙의 모든 길이 can_up 을 본다: up_block(Run.kit_up · 서버 검증) · up_cost(전공 값) · norm(정책 · 저장 · 상대 강화) · ups_of(화면 표시)
@@ -111,34 +126,49 @@ static func tier_on(t: int) -> bool:
 	return t >= min_tier or (immortal and t == IMMORTAL_TIER) or (trans and t == TRANS_TIER)
 
 
-## 이 카드가 키트 등급인가 —— 기인(kind "kiin")은 기인 스위치만 본다 (카드 등급과 무관), 그 밖은 tier_on
+## 낮은 등급 카드인가 (전설 이하 · 기인 kind 아님 · 은퇴 아님 —— 스위치와 무관). 토벌 적 카드도 든다
+static func is_low(k) -> bool:
+	if k == null or not DB.C.has(str(k)):
+		return false
+	var c: Dictionary = DB.C[str(k)]
+	return int(c.tier) <= LOW_TIER and not (str(c.get("kind", "")) in ["kiin", "retired"])
+
+
+## 이 카드가 키트 등급인가 —— 기인(kind "kiin")은 기인 스위치만 본다 (카드 등급과 무관), 낮은 등급은 낮은 등급 스위치, 그 밖은 tier_on
 static func card_on(k) -> bool:
 	if k == null or not DB.C.has(str(k)):
 		return false
 	var c: Dictionary = DB.C[str(k)]
 	if str(c.get("kind", "")) == "kiin":
 		return kiin
+	if is_low(k):
+		return low
 	return tier_on(int(c.tier))
 
 
 ## 키트 등급 설정을 한 값으로 —— 특기 캐시(DB.passives_of)가 이 값이 바뀌면 비운다 (끔 −1)
 static func tier_key() -> int:
-	return (min_tier * 8 + (1 if immortal else 0) + (2 if trans else 0) + (4 if kiin else 0)) if enabled else -1
+	return (min_tier * 16 + (1 if immortal else 0) + (2 if trans else 0) + (4 if kiin else 0) + (8 if low else 0)) if enabled else -1
 
 
-## 키트 장수인가 (신화 —— 불멸 · 초월 · 기인 스위치가 켜졌으면 그 등급도) —— 적 전용 카드 · 은퇴 카드는 아니다
+## 키트 장수인가 (신화 —— 불멸 · 초월 · 기인 · 낮은 등급 스위치가 켜졌으면 그 등급도) —— 은퇴 카드는 아니다.
+## 적 전용 카드는 아니다 (낮은 등급은 예외 —— 자동 키트라 손으로 쓴 칸이 필요 없다)
 static func on(k) -> bool:
 	if not enabled or k == null or not DB.C.has(str(k)):
 		return false
 	var c: Dictionary = DB.C[str(k)]
-	if DB.is_foe(str(k)) or str(c.get("kind", "")) == "retired":
+	if str(c.get("kind", "")) == "retired":
+		return false
+	if is_low(k):
+		return low      # 고유기가 없어도 (기술 · 고유 특기만 —— 칸이 하나도 없는 1성도 같은 규칙)
+	if DB.is_foe(str(k)):
 		return false
 	return card_on(k) and DB.has_ult(str(k))      # (DB.ult_of 는 부를 때마다 깊은 사본을 만든다 —— 있는지만 묻는다)
 
 
 ## 강화할 수 있는 장수인가 —— 키트 장수이고 신화(UP_TIER 이상 · 기인 kind 는 아님). 불멸 · 초월 · 기인은 키트 장수여도 강화 없음
 static func can_up(k) -> bool:
-	if not on(k):
+	if not on(k) or is_low(k):      # 낮은 등급(자동 키트)은 강화 칸이 없다 —— 점검의 up_any 로도 열지 않는다
 		return false
 	if up_any:
 		return true
@@ -165,10 +195,127 @@ static func p_name(k: String) -> String:
 static func cell(k, slot: String) -> Dictionary:
 	if not card_on(k):
 		return {}
+	if is_low(k):
+		return auto_cell(str(k), slot)
 	var h = data().get(str(k))
 	if not (h is Dictionary) or not (h.get(slot) is Dictionary):
 		return {}
 	return h[slot]
+
+
+## ───────── 자동 키트 (낮은 등급 —— LOW_ON) ─────────
+## 카드 자료로 칸을 만든다 (data/kit.json 과 같은 꼴 —— n · cd · d · vfx, "auto": true). 강화(up) · 엔진 필드(sk · mul · fx · vs)는 없다
+##   q · w · e = 카드 sks[0 · 1 · 2] (n = 기술 이름, cd = 예전 충전 주기 초 × low_cd_mul, d = DB.skill_desc + 조건, vfx = auto_vfx)
+##   r = 고유기가 있으면 (전설 미니 고유기 —— Battle.legend_minis_enabled 가 꺼졌으면 없음) {n, d = UI.ult_desc}
+##   p = 고유 특기가 있으면 {n, d = 개성 문장 · 수치 (정보창 고유 특기 카드와 같은 글)}
+static var _auto := {}
+static var _auto_key := ""
+
+
+static func auto_cell(k: String, slot: String) -> Dictionary:
+	var key := "%s|%s" % [str(low_cd_mul), str(Battle.legend_minis_enabled)]
+	if key != _auto_key:
+		_auto.clear()
+		_auto_key = key
+	if not _auto.has(k):
+		_auto[k] = _auto_build(k)
+	return (_auto[k] as Dictionary).get(slot, {})
+
+
+## 카드 기술 한 개의 재사용 대기(초) —— 예전 충전 주기(DB.sk_every_sec: 비용 / 등급 RATE × 행동 간격) × low_cd_mul, 0.5초 단위 (RATE 가 없는 등급은 8초)
+static func auto_cd(k: String, sk: Dictionary) -> float:
+	var sec := float(DB.sk_every_sec(sk, DB.C[k]))
+	if sec <= 0.0:
+		return 8.0
+	return maxf(1.0, snappedf(sec * low_cd_mul, 0.5))
+
+
+static func _auto_build(k: String) -> Dictionary:
+	var out := {}
+	var c: Dictionary = DB.C[k]
+	var sks: Array = c.get("sks", [])
+	for i in mini(3, sks.size()):
+		var sk: Dictionary = sks[i]
+		if not (sk.get("eff") is Dictionary) or (sk.eff as Dictionary).is_empty():
+			continue
+		var d := str(DB.skill_desc(c, sk))
+		var cond := str(sk.get("cond", "always"))
+		if cond != "" and not cond.split("|").has("always"):
+			d += " (%s)" % str(DB.cond_text(cond))
+		out[SLOTS[i]] = {"n": str(sk.get("n", "")), "cd": auto_cd(k, sk), "d": d, "vfx": auto_vfx(sk, c), "auto": true}
+	if DB.has_ult(k) and (Battle.legend_minis_enabled or not DB.is_mini_ult(k)):
+		var u = DB.ult_of(k)
+		if u != null:
+			var ud := str(load("res://scripts/ui/ui.gd").ult_desc(u, int(c.tier)))
+			out["r"] = {"n": str(u.get("name", "")), "d": ud, "vfx": [], "mini": bool(u.get("mini", false)), "auto": true}
+	var pn := p_name(k)
+	if pn != "":
+		var pd := ""
+		for t in DB.trait_list(k):
+			if str(t.name) != pn:
+				continue
+			pd = str(t.mt) if str(t.mt) != "" else str(t.d).get_slice(" —— ", 0)
+			break
+		if pd == "":
+			pd = str(DB.PSV.traits[pn].get("d", "")).get_slice(" —— ", 0)
+		var sg = DB.PSV.get("sig", {}).get(DB.person(k))      # 장수 개성 문장 (passives.json sig) —— 수치 앞에
+		if sg is Array and sg.size() >= 2 and str(sg[1]) != "" and not pd.contains(str(sg[1])):
+			pd = str(sg[1]) + " · " + pd
+		out["p"] = {"n": pn, "d": pd, "auto": true}
+	return out
+
+
+## 기술 종류로 이펙트 고르기 (docs/코덱스_요청_기술이펙트.md 31종) —— [주된 것(타격 · 원소), 덧붙임(상태 · 지원)] 최대 2개
+static func auto_vfx(sk: Dictionary, c: Dictionary) -> Array:
+	var e: Dictionary = sk.get("eff", {})
+	var tgt := str(e.get("tgt", ""))
+	var tag := str(c.get("tag", ""))
+	var out := []
+	var st := str(e.status.k) if e.get("status") is Dictionary else ""
+	var st_fx := {"burn": "fire", "plague": "poison", "poison": "poison", "confuse": "confuse", "bleed": "bleed", "flood": "water", "soak": "water", "stun": "smash", "fear": "roar"}
+	var main := ""
+	if st_fx.has(st) and st in ["burn", "plague", "poison", "flood", "soak"]:
+		main = "blaze" if st == "burn" and (tgt == "all" or tgt.begins_with("line") or tgt == "denseLine") else str(st_fx[st])
+	elif str(e.get("kind", "")) == "int":
+		main = "wind" if tgt == "all" or tgt.begins_with("line") else ("roar" if e.has("morale") else "seal")
+	elif str(e.get("kind", "")) == "phys":
+		if tag == "궁병":
+			main = "volley" if tgt == "all" or tgt.begins_with("line") or tgt == "denseLine" or tgt == "back2" else "arrow"
+		elif e.has("pierce"):
+			main = "pierce" if tag != "창병" else "thrust"
+		elif e.has("exec"):
+			main = "smash"
+		elif tgt == "front1":
+			main = "thrust" if tag == "창병" else ("claw" if tag == "도적" else "slash")
+		elif tgt.begins_with("back"):
+			main = "throw" if tag == "도적" else "dash"
+		else:
+			main = "sweep"
+	if main != "":
+		out.append(main)
+	var sub := ""
+	if st_fx.has(st) and not out.has(str(st_fx[st])):
+		sub = str(st_fx[st])
+	elif e.has("tHeal") or e.has("heal"):
+		sub = "heal"
+	elif e.has("cleanse"):
+		sub = "cleanse"
+	elif e.has("allyBuff"):
+		sub = "banner" if str((e.allyBuff as Dictionary).get("stat", "")) == "morale" else "buff"
+	elif e.has("selfBuff") or e.has("stance"):
+		sub = "shield"
+	elif e.has("defDown"):
+		sub = "weaken"
+	elif e.get("spd") is Dictionary or e.get("foeSpd") is Dictionary:
+		var sa := float((e.get("spd", e.get("foeSpd")) as Dictionary).get("amt", -0.1))
+		sub = "slow" if sa < 0.0 else "haste"
+	elif e.has("morale") and not out.has("roar"):
+		sub = "roar"
+	if sub != "" and not out.has(sub):
+		out.append(sub)
+	if out.is_empty():
+		out.append("buff")
+	return out
 
 
 ## 그 칸의 바탕 정의 —— {slot, kind: "sk"|"ult"|"p", name, src(전투가 쓰는 정의 · 고치지 말 것)}. 그 칸이 없으면 빈 사전.

@@ -37,6 +37,7 @@ func _ready() -> void:
 	Kit.immortal = a.has("immortal")      # 11/27 불멸 키트 스위치 (게임은 Kit.IMMORTAL_ON 상수) —— --immortal 이면 켠 상태로 점검
 	Kit.trans = a.has("trans")            # 11/27 초월 · 기인 키트 스위치 (게임은 Kit.TRANS_ON · KIIN_ON 상수)
 	Kit.kiin = a.has("kiin")
+	Kit.low = a.has("low")                # 11/29 낮은 등급 자동 키트 스위치 (게임은 Kit.LOW_ON) —— 이 점검은 손으로 쓴 칸(data/kit.json)을 본다. 자동 키트는 tests/lowkit_check
 	Kit.up_any = Kit.immortal or Kit.trans or Kit.kiin      # 11/27 강화는 신화만(Kit.can_up) —— 켠 등급의 강화 엔진 길은 점검에서만 열어 계속 본다
 	var myths: Array = DB.C.keys().filter(func(k): return Kit.on(k))
 	myths.sort()
