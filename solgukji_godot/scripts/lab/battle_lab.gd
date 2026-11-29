@@ -27,6 +27,7 @@ const Decks := preload("res://scripts/lab/battle_lab_decks.gd")
 const Share := preload("res://scripts/lab/lab_share.gd")
 const Kit := preload("res://scripts/kit.gd")      # 장수 키트 (class_name 없이)
 const Presets := preload("res://scripts/lab/battle_lab_presets.gd")
+const Profile := preload("res://scripts/lab/lab_profile.gd")      # 11/29 우클릭 장수 프로필 카드
 const SAVE_FILE := "user://battle_lab_presets.json"
 const BASE := Vector2i(1920, 1080)
 const RECENT_FILE := "user://battle_lab_recent.json"
@@ -122,6 +123,8 @@ var _recent_status: Label
 var _save_name: LineEdit
 var _save_list: ItemList
 var _saved := {}
+var _prof: Control       # 우클릭 장수 프로필 카드 덮개 (바깥 클릭 · Esc · 다시 우클릭으로 닫힘)
+var _prof_k := ""        # 지금 띄운 장수 (점검용)
 
 
 func _ready() -> void:
@@ -178,9 +181,17 @@ func _ready() -> void:
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vp.add_child(view)
 	view.ended.connect(func(res, _inp): _report([res], "관전 결과 · 시드 %d" % _last_seed); _watched(res))
+	view.unit_requested.connect(func(key): _profile_squad(str(key), get_viewport().get_mouse_position()))      # 전장 메달 꾹 누르기도 같은 카드
 	add_child(_tools)
 	_help = _help_box()
 	add_child(_help)
+	_prof = Control.new()
+	_prof.name = "ProfileLayer"
+	_prof.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_prof.mouse_filter = Control.MOUSE_FILTER_STOP
+	_prof.visible = false
+	_prof.gui_input.connect(func(ev): if ev is InputEventMouseButton and ev.pressed: _close_profile(); accept_event())
+	add_child(_prof)
 	_load_saved()
 	_load_recent()
 	await get_tree().process_frame
@@ -461,6 +472,12 @@ func _picker_col(cp: String) -> Control:
 	list.add_theme_font_size_override("font_size", 13)
 	list.tooltip_text = "두 번 누르면 %s 덱에 · Ctrl/Shift 로 여러 명 골라 아래 단추로 한 번에" % _side_name(cp)
 	list.item_activated.connect(func(i): _add(cp, str(list.get_item_metadata(i))))
+	list.gui_input.connect(func(ev):      # 우클릭 = 그 장수 프로필 카드 (좌클릭 고르기 · 두 번 누르기는 그대로)
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			var at := list.get_item_at_position(ev.position, true)
+			if at >= 0:
+				open_profile(str(list.get_item_metadata(at)), "", -1, list.get_global_transform_with_canvas() * ev.position)
+				list.accept_event())
 	pk["list"] = list
 	v.add_child(list)
 	var add_row := HBoxContainer.new()
@@ -877,6 +894,8 @@ func _deck_row(cp: String, i: int, k: String) -> Control:
 	for st in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
 		nb.add_theme_color_override(st, DB.tier_color(k))
 	nb.pressed.connect(func(): _select_slot.call_deferred(cp, i))
+	_rclick_profile(nb, cp, i, k)
+	_rclick_profile(row, cp, i, k)
 	var folded := _is_folded(cp, k)
 	if Kit.on(k):      # 줄 머리 ▾ / ▸ —— 이 장수의 강화 효과 묶음 접기 · 펴기
 		var fb := _btn("▸" if folded else "▾", func(): _toggle_fold.call_deferred(cp, k), 12, "이 장수의 Q~P 강화 효과를 %s" % ("편다" if folded else "접는다"))
@@ -937,6 +956,7 @@ func _deck_row(cp: String, i: int, k: String) -> Control:
 	wrap.add_theme_constant_override("separation", 1)
 	wrap.add_child(row)
 	wrap.add_child(_kit_block(cp, i, k))
+	_rclick_profile(wrap, cp, i, k)
 	return wrap
 
 
@@ -963,6 +983,7 @@ func _kit_block(cp: String, i: int, k: String) -> Control:
 		pc.add_theme_stylebox_override("panel", UI.flat(Color(col, 0.16) if on else Color(0, 0, 0, 0), Color(col, 0.8) if on else Color(0, 0, 0, 0), 1 if on else 0, 3, 2))
 		pc.tooltip_text = _slot_tip(k, slot) + ("" if not can else ("\n누르면 강화 풀기" if on else ("\n누르면 이 칸 강화" if not dead else "\n(장수당 %d칸까지)" % Kit.MAX_UP)))
 		pc.mouse_filter = Control.MOUSE_FILTER_STOP
+		_rclick_profile(pc, cp, i, k)
 		if can and (on or not dead):
 			pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			pc.gui_input.connect(func(ev):
@@ -2264,6 +2285,16 @@ func _toggle_view() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if _prof != null and _prof.visible:      # 카드가 떠 있으면 어디를 우클릭하든 닫기만
+			_close_profile()
+			get_viewport().set_input_as_handled()
+		elif _view_box != null and _view_box.visible and view != null and view.stage != null and view.stage.get_global_rect().has_point(event.position):
+			var sq = _squad_at(event.position)
+			if sq != null:
+				_profile_squad(str(sq.key), event.position)
+				get_viewport().set_input_as_handled()
+		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var ev := event as InputEventKey
@@ -2342,7 +2373,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_escape() -> void:
-	if _help.visible:
+	if _prof != null and _prof.visible:
+		_close_profile()
+	elif _help.visible:
 		_help.visible = false
 	elif _tools != null and _tools.visible:
 		_tools.visible = false
@@ -2368,3 +2401,145 @@ func _delete_selected() -> void:
 			_say("%s 덱에서 %s 뺌 (Delete)" % [_side_name(cp), nm])
 			return
 	_say("덱에서 뺄 줄을 먼저 고르세요 (이름 누르기)")
+
+# ───────── 우클릭 장수 프로필 카드 (11/29 사용자 "우클릭으로 하면 해당 장수의 프로필 카드 띄워줘, 공방속 포함된") ─────────
+# 장수 고르기 목록 · A/B 덱 줄(강화 효과 줄 포함) · 전장 부대(메달 · 삽화)를 우클릭하면 연다. 카드는 scripts/lab/lab_profile.gd 가 만든다.
+# 수치: 덱 줄 = 지금 설정(진형 · 사기 · 장비(시드 칸의 시드) · 강화 · 엔진 수치)으로 엔진을 '준비'만 시켜 잰 전투 시작 값 (BattleView.start_stats 와 같은 길),
+#       전장 부대 = 그 전투의 시작 값 (view.start_stats), 고르기 목록 = 카드 값(신화 배율만).
+
+func _rclick_profile(ctrl: Control, cp: String, i: int, k: String) -> void:
+	ctrl.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			open_profile(k, cp, i, ctrl.get_global_transform_with_canvas() * ev.position)
+			ctrl.accept_event())
+
+
+## cp = "" 이면 고르기 목록 (덱 밖), "A" / "B" 면 그 덱의 i 번째 줄
+func open_profile(k: String, cp := "", i := -1, at := Vector2(-1, -1)) -> void:
+	if not DB.C.has(k):
+		return
+	var info := {"st": Profile.base_stats(k), "ups": [], "src": "카드 값 —— 덱에 넣으면 진형 · 사기 · 장비 · 강화를 반영한 전투 시작 값"}
+	if cp != "":
+		info = _deck_info(cp, i, k)
+	_show_profile(k, info, at)
+
+
+func _show_profile(k: String, info: Dictionary, at: Vector2) -> void:
+	for c in _prof.get_children():
+		_prof.remove_child(c)
+		c.queue_free()
+	var card := Profile.build(k, info)
+	var sc := ScrollContainer.new()      # 키트 설명이 길면 화면 안에서 굴린다
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.mouse_filter = Control.MOUSE_FILTER_STOP
+	sc.add_child(card)
+	_prof.add_child(sc)
+	_prof_k = k
+	_prof.visible = true
+	var vs := get_viewport_rect().size
+	var h := minf(card.get_combined_minimum_size().y, vs.y - 24.0)
+	sc.size = Vector2(Profile.W + 8.0, h)
+	if at.x < 0:
+		at = get_viewport().get_mouse_position()
+	var pos := at + Vector2(16, -40)
+	if pos.x + sc.size.x > vs.x - 8.0:      # 오른쪽으로 넘치면 마우스 왼쪽에
+		pos.x = at.x - sc.size.x - 16.0
+	pos.x = clampf(pos.x, 8.0, maxf(8.0, vs.x - sc.size.x - 8.0))
+	pos.y = clampf(pos.y, 8.0, maxf(8.0, vs.y - sc.size.y - 8.0))
+	sc.position = pos
+	await get_tree().process_frame      # 글 줄바꿈이 정해진 뒤 높이를 다시 맞춘다
+	if not is_instance_valid(sc) or not is_instance_valid(card):
+		return
+	h = minf(card.get_combined_minimum_size().y, vs.y - 16.0)
+	sc.size.y = h
+	sc.position.y = clampf(sc.position.y, 8.0, maxf(8.0, vs.y - h - 8.0))
+
+
+func _close_profile() -> void:
+	if _prof == null:
+		return
+	_prof.visible = false
+	_prof_k = ""
+	for c in _prof.get_children():
+		_prof.remove_child(c)
+		c.queue_free()
+
+
+## 덱 줄 —— 지금 설정으로 엔진을 준비시켜 그 장수의 시작 수치를 잰다 (재생 · 시뮬에는 손대지 않는다)
+func _deck_info(cp: String, i: int, k: String) -> Dictionary:
+	var s: Dictionary = side[cp]
+	var info := {"st": Profile.base_stats(k), "ups": _ups(cp, k), "src": "카드 값 (양쪽 덱이 차야 전투 시작 값을 잰다)"}
+	if s.deck.is_empty() or side.A.deck.is_empty() or side.B.deck.is_empty() or (view != null and view._loading):
+		return info
+	var sd := int(seed_box.value) if seed_box != null else 1
+	var bt := _bt(sd)
+	var tm := Battle.turn_mul
+	Battle.tr_mul = {"A": 1.0, "B": 1.0}
+	var b: Battle = RtBattle.make(sd)
+	b._setup(bt.a.cards, bt.a.form, bt.a.morale, bt.a.equip, bt.b.cards, bt.b.form, bt.b.morale, bt.b.equip, bt.title, bt.foe, [], Run.policy_for(bt))
+	Battle.turn_mul = tm
+	var nth: int = s.deck.slice(0, maxi(0, i)).count(k)
+	for u in b.units:
+		if u.camp != cp or str(u.c.id) != k:
+			continue
+		if nth > 0:
+			nth -= 1
+			continue
+		info.st = _unit_st(b, u)
+		info.src = "전투 시작 값 · %s 덱 · %s · %s줄 · 사기 %d · 시드 %d" % [_side_name(cp), DB.FORM[s.form].n if DB.FORM.has(s.form) else s.form, str(u.line), int(s.morale), sd]
+		info.gear = _gear_text(u.item, u.item2, bool(s.equip))
+		break
+	return info
+
+
+func _unit_st(b: Battle, u) -> Dictionary:
+	var st := Profile.base_stats(str(u.c.id))
+	for x in ["atk", "def", "spd"]:
+		st[x] = [float(u.c[x]), b.eff(u, x)]
+	st.tr = [float(u.c.tr), float(u.max)]
+	return st
+
+
+func _gear_text(i1, i2, on := true) -> String:
+	var names := []
+	for iid in [i1, i2]:
+		if iid != null and DB.IT.has(iid):
+			names.append(str(DB.IT[iid].name))
+	if names.is_empty():
+		return "장비 없음" if on else "장비 끔"
+	return "장비 " + " · ".join(names)
+
+
+## 전장 화면 위치 → 부대 (꾹 누르기와 같은 고르기 —— 2D 메달 · 삽화, 3D 부대)
+func _squad_at(gpos: Vector2):
+	if view.field == null:
+		return null
+	var pp: Vector2 = view.stage.get_global_transform_with_canvas().affine_inverse() * gpos
+	if view.field.flat != null:
+		var mq = view.hud.medal_at(pp) if view.hud != null else null
+		if mq == null and Type2View.painting_on() and view.type2 != null and view.type2.painting != null:
+			mq = view.type2.painting.squad_at(pp)
+		return mq
+	return view.field.squad_at(pp)
+
+
+func _profile_squad(key: String, at: Vector2) -> void:
+	if view == null or view.field == null or not view.field.squads.has(key):
+		return
+	var sq = view.field.squads[key]
+	var k := str(sq.cid)
+	if not DB.C.has(k):
+		return
+	var camp := key.left(1)
+	var info := {"st": Profile.base_stats(k), "ups": [], "src": "전장 부대 · 카드 값 (시작 값을 잴 재료가 없다)"}
+	var kt = view._p.get("policy", {}).get("kit") if view._p.get("policy") is Dictionary else null
+	if kt is Dictionary and kt.get(camp) is Dictionary:
+		info.ups = Array(kt[camp].get(k, []))
+	var ss: Dictionary = view.start_stats(key)
+	if not ss.is_empty():
+		for x in ["atk", "def", "spd"]:
+			info.st[x] = [float(ss[x][0]), float(ss[x][1])]
+		info.st.tr = [float(DB.C[k].tr), float(ss.get("tr", DB.C[k].tr))]
+		info.src = "전장 부대 %s · %s · %s줄 · 전투 시작 값 (시드 %s)" % [key, _side_name(camp) if camp in ["A", "B"] else camp, str(ss.get("line", "")), str(view._p.get("seed", ""))]
+		info.gear = _gear_text(ss.get("item"), ss.get("item2"))
+	_show_profile(k, info, at)
