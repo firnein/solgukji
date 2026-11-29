@@ -2,6 +2,21 @@
   "_설명": "버전 · 업데이트 내역의 원본. 맨 앞 항목이 지금 빌드 버전. 새 빌드 전에 항목을 맨 앞에 추가(python tools/scripts/release.py --next '제목')하고 items 를 채운다. release.py 가 export_presets.cfg 의 version/name · version/code 와 docs/업데이트_내역.html 을 여기서 만든다. code 는 항상 1씩 커져야 한다 (안드로이드 설치 갱신 조건).",
   "versions": [
     {
+      "ver": "1.2t",
+      "code": 62,
+      "date": "2026-11-29",
+      "title": "병종 속도 정리",
+      "groups": [
+        {
+          "n": "전투",
+          "items": [
+            "창병 빨라짐\n이동 62 → 85, 공격 속도 ×1.45. 기병 · 도적과 두 배 나던 차이를 줄였다.",
+            "도적 · 기병 속도 정리\n턴제 시절 선공용 속도 보너스 제거. 도적 이동 105 → 90, 우회 가속 없앰."
+          ]
+        }
+      ]
+    },
+    {
       "ver": "1.2s",
       "code": 61,
       "date": "2026-11-29",
