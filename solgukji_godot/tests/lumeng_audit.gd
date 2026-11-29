@@ -9,6 +9,7 @@ const Kit := preload("res://scripts/kit.gd")
 ## 끄기(abl) —— 그 몫을 뺐을 때 승률이 얼마나 떨어지나로 원인 순위를 매긴다 (메모리에서만 바꾸고 판마다 되돌린다):
 ##   base · nogen(일반 특기 끔 —— 양쪽) · nojam(P 교란) · nohide(E 은신) · nostealth(개전 6초 은신) · noq · now · noe(그 칸을 안 쓴다)
 ##   · noexec(R 즉사) · nopsv(괄목 tide · atk) · nowdef(W 방어 깎기)
+##   · (11/29 일반화 —— --me=c182 장료 등) noaura(위세) · nopaeup(패업) · nosig(고유 특기 수치) · nor(고유기 피해 · 사기 0) · -특기이름(계단 특기 하나 빼기)
 
 class RLm extends RtBattle:
 	var me_id := "c198"
@@ -77,7 +78,7 @@ func _ready() -> void:
 			print(k, "\t", DB.C[k].name, "\t", DB.C[k].tag, "\t", DB.C[k].tier)
 		get_tree().quit(0)
 		return
-	print("여몽 고유 · 일반 특기: ", str(DB.passives_of(me)))
+	print("%s 고유 · 일반 특기: " % DB.C[me].name, str(DB.passives_of(me)))
 	_save(me)
 	for ab in str(args.get("abl", "base")).split(","):
 		_apply(me, str(ab))
@@ -109,6 +110,8 @@ func _foes(spec: String, me: String) -> Array:
 		var t := 8 if spec == "myth" else 7
 		for k in DB.C:
 			var c: Dictionary = DB.C[k]
+			if args.has("why") and int(c.tier) == t:
+				print("  ", k, " ", c.name, " foe=", DB.is_foe(k), " kind=", c.kind, " kiin=", DB.is_kiin(k), " ult=", DB.has_ult(k))
 			if int(c.tier) == t and k != me and not DB.is_foe(k) and c.kind != "retired" and not DB.is_kiin(k) and DB.has_ult(k):
 				out.append(k)
 		out.sort()
@@ -197,6 +200,8 @@ func _save(me: String) -> void:
 	keep["ult"] = (DB.ULT.list[p] as Dictionary).duplicate(true)
 	keep["sig"] = (DB.PSV.sig[p] as Array).duplicate(true) if DB.PSV.sig.has(p) else null
 	keep["psv"] = (DB.PSV.traits["괄목"] as Dictionary).duplicate(true)
+	keep["aura"] = (DB.AURA[me] as Dictionary).duplicate(true) if DB.AURA.has(me) else null
+	keep["ladder"] = (DB.PSV.ladder[p] as Array).duplicate(true) if DB.PSV.ladder.has(p) else null
 
 
 func _restore(me: String) -> void:
@@ -206,6 +211,10 @@ func _restore(me: String) -> void:
 	if keep.sig != null:
 		DB.PSV.sig[p] = (keep.sig as Array).duplicate(true)
 	DB.PSV.traits["괄목"] = (keep.psv as Dictionary).duplicate(true)
+	if keep.aura != null:
+		DB.AURA[me] = (keep.aura as Dictionary).duplicate(true)
+	if keep.ladder != null:
+		DB.PSV.ladder[p] = (keep.ladder as Array).duplicate(true)
 	Kit.kit_general = Kit.KIT_GENERAL
 	_clear_cache()
 
@@ -238,7 +247,23 @@ func _apply(me: String, ab: String) -> void:
 			"nopsv":
 				DB.PSV.traits["괄목"].m["tide"] = 0
 				DB.PSV.traits["괄목"].m["atk"] = 0
+			# 11/29 장료(c182) 등 다른 신화용 —— 위세 · 패업 · 고유 특기 · 계단 특기 · 고유기
+			"noaura":
+				DB.AURA[me].erase("foe")
+				DB.AURA[me].erase("ally")
+			"nopaeup": DB.AURA[me].erase("paeup")
+			"nosig":
+				if DB.PSV.sig.has(p):
+					DB.PSV.sig[p][2] = {}
+			"nor":
+				for e in DB.ULT.list[p].eff:
+					if e.has("mult"): e["mult"] = 0.0
+					if e.has("morale"): e["morale"] = 0
 			_:
+				if one.begins_with("-"):      # -위진 · -선봉 —— 계단 특기 하나를 뺀다
+					var tn := one.substr(1)
+					DB.PSV.ladder[p] = (DB.PSV.ladder[p] as Array).filter(func(x): return str(x[0]) != tn)
+					continue
 				# 수치 시험: key=값 —— e.mult=1.0 · e.hide=1 · e.cd=12 · w.mult=1.3 · w.def=-0.3 · q.cd=6 · jam=2 · stealth=3 · exec=0.15
 				if one.contains("="):
 					var kv := one.split("=")
@@ -249,6 +274,9 @@ func _apply(me: String, ab: String) -> void:
 						"e.cd": kd.e["cd"] = v
 						"e.start": kd.e.sk["start"] = v
 						"e.r": kd.e.sk.eff["r"] = v
+						"e.atk": kd.e.sk.eff["atk"] = v
+						"e.sec": kd.e.sk.eff["sec"] = v
+						"w.len": kd.w.sk.eff["len"] = v
 						"w.mult": kd.w.sk.eff["mult"] = v
 						"w.def": kd.w.sk.eff.defDown["amt"] = v
 						"w.dur": kd.w.sk.eff.defDown["dur"] = v
