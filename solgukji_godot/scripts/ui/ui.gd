@@ -217,6 +217,8 @@ static func merit_btn(pre: String, text: String, cb: Callable, kind := "", h := 
 
 ## 11/27 장수 키트 칸의 화면 글 —— data/kit.json (Kit.cell) 그대로: {name, when(주기 글), d(하는 일), up_n(강화 이름), up_d(강화하면 붙는 효과)}.
 ## 그 칸의 자료가 없으면 빈 사전. 글은 엔진 갈래가 고칠 수 있어 코드에 옮겨 적지 않고 늘 여기서 읽는다 (정보창 · 편성 강화 줄 · 확인 창 · 기술 목록 · 전투 장수창)
+const KitNum := preload("res://scripts/kit_num.gd")
+
 static func kit_text(k, slot: String) -> Dictionary:
 	var c: Dictionary = Run.Kit.cell(k, slot)
 	if c.is_empty():
@@ -230,7 +232,15 @@ static func kit_text(k, slot: String) -> Dictionary:
 				var cd := float(c.cd)
 				when = ("%d초마다" % int(cd)) if is_equal_approx(cd, roundf(cd)) else ("%.1f초마다" % cd)
 	var up: Dictionary = c.up if c.get("up") is Dictionary else {}
-	return {"name": str(c.get("n", "")), "when": when, "d": str(c.get("d", "")), "up_n": str(up.get("n", "")), "up_d": str(up.get("d", ""))}
+	# 11/29 사용자 "qwerp 에 왜 배율값이 없냐" —— 설명 뒤에 엔진 수치 줄 (scripts/kit_num.gd). d0 · up_d0 는 사람이 쓴 글 그대로, num · up_num 은 수치 줄만, num_full 은 설명 없이 홀로 읽히는 수치 줄 (정보창 키트 줄 본문)
+	var d0 := str(c.get("d", ""))
+	var ud0 := str(up.get("d", ""))
+	var num := KitNum.cell_num(k, slot)
+	var unum := KitNum.up_num(k, slot)
+	var d := KitNum.strip_vs(d0) if c.get("vs") is Dictionary else d0
+	var ud := KitNum.strip_mult(ud0) if unum != "" else ud0
+	return {"name": str(c.get("n", "")), "when": when, "d": (d + KitNum.SEP + num) if num != "" else d, "up_n": str(up.get("n", "")), "up_d": (ud + KitNum.SEP + unum) if unum != "" else ud,
+		"d0": d0, "up_d0": ud0, "num": num, "up_num": unum, "num_full": KitNum.cell_num(k, slot, true)}
 
 
 ## 칸 색 (Kit.SLOT_COL)

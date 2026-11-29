@@ -174,7 +174,7 @@ func _ready() -> void:
 	var its: Array = gs._ability_items(card)
 	var it_r: Array = its.filter(func(x): return str(x.get("slot", "")) == "r")
 	var it_p: Array = its.filter(func(x): return str(x.get("slot", "")) == "p")
-	ok(it_r.size() == 1 and str(it_r[0].name) == str(Kit.cell(card, "r").n) and str(it_r[0].effect) == str(Kit.cell(card, "r").d) and it_p.size() == 1 and str(it_p[0].name) == str(Kit.cell(card, "p").n),
+	ok(it_r.size() == 1 and str(it_r[0].name) == str(Kit.cell(card, "r").n) and str(it_r[0].effect) == str(UI.kit_text(card, "r").d) and it_p.size() == 1 and str(it_p[0].name) == str(Kit.cell(card, "p").n),
 		"능력 항목(갈무리창 · 보급 팝업) —— 고유기 · 고유 특기는 kit.json 글 + 칸(R · P)")
 	var ents: Array = gs._skill_entries(card, ["q"])
 	var sk3: Array = ents.filter(func(x): return str(x.kind) == "skill")

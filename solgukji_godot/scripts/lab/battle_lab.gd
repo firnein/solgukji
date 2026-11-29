@@ -835,11 +835,11 @@ func _slot_tip(k: String, slot: String) -> String:
 	var cl := Kit.cell(k, slot)
 	var df := Kit.slot_def(k, slot)
 	var t := "%s %s · %s" % [Kit.SLOT_N[slot], str(cl.get("n", df.get("name", ""))), Kit.SLOT_KIND[slot]]
-	if cl.has("d"):
-		t += "\n" + str(cl.d)
-	var up = cl.get("up")
-	if up is Dictionary:
-		t += "\n강화 「%s」 —— %s" % [str(up.get("n", "")), str(up.get("d", ""))]
+	var tx := UI.kit_text(k, slot)      # 11/29 수치 줄이 붙은 글 (정보창과 같다)
+	if str(tx.get("d", "")) != "":
+		t += "\n" + str(tx.d)
+	if str(tx.get("up_n", "")) != "":
+		t += "\n강화 「%s」 —— %s" % [str(tx.up_n), str(tx.up_d)]
 	return t
 
 

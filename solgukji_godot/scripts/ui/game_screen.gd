@@ -5338,10 +5338,33 @@ func _kit_row(k: String, slot: String, can_up: bool, ups: Array, show_up := true
 	ind.mouse_filter = Control.MOUSE_FILTER_PASS
 	ind.add_child(body)
 	rows.add_child(ind)
-	var ef := UI.rich(_hl(str(tx.d)), 13)
+	# 11/29 사용자 "qwerp 에 왜 배율값이 없냐" —— 본문은 엔진 수치 줄(「적 3부대에 공격력의 213% 피해」 · UI.kit_text num_full), 사람이 쓴 설명은 줄을 누르면 펼친다 (스크롤 없이 P 까지 보이게)
+	#   줄에는 앞 조각(피해 · 주 효과)만 30자 안쪽으로, 나머지 조각(즉사 · 상한 · 상태 …)과 사람 글은 펼친 곳에 —— 강화 확인 창 · 보급 창 · 툴팁은 전체 글(tx.d)
+	var nfull := str(tx.get("num_full", ""))
+	var rest := ""
+	if nfull != "":
+		var ps := nfull.split(" · ")
+		var head := ps[0]
+		var pi := 1
+		while pi < ps.size() and (head + " · " + ps[pi]).length() <= 30:
+			head += " · " + ps[pi]
+			pi += 1
+		rest = " · ".join(ps.slice(pi))
+		nfull = head + (" …" if rest != "" else "")
+	var ef := UI.rich(_hl(nfull if nfull != "" else str(tx.d)), 13)
+	ef.name = "KitNum"
 	ef.add_theme_color_override("default_color", SheetStyle.TEXT)
 	ef.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(ef)
+	var dd: RichTextLabel = null
+	if nfull != "":
+		dd = UI.rich(((_hl(rest) + "\n") if rest != "" else "") + "[color=#%s]%s[/color]" % [SheetStyle.DIM.to_html(false), str(tx.d0)], SheetStyle.FS_SUB)
+		dd.name = "KitDesc"
+		dd.add_theme_color_override("default_color", SheetStyle.TEXT)
+		dd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dd.visible = false
+		body.add_child(dd)
+		pc.tooltip_text = str(tx.d)
 	# 셋째 줄 —— 강화 한 줄. 강화한 칸은 효과까지, 안 한 칸은 이름만 (줄을 누르면 펼친다)
 	var hx := ucol.to_html(false)
 	var short_bb := "[color=#%s]강화 · %s[/color] [color=#%s]▸[/color]" % [hx, str(tx.up_n), SheetStyle.DIM.to_html(false)]
@@ -5358,12 +5381,16 @@ func _kit_row(k: String, slot: String, can_up: bool, ups: Array, show_up := true
 		body.add_child(ul)
 	else:
 		ul.free()
-	if show_up and not is_up:
+	if (show_up and not is_up) or dd != null:
 		var open := [false]
+		var fold := show_up and not is_up
 		UI.tap(pc, func():
 			open[0] = not open[0]
-			ul.clear()
-			ul.append_text(UI.keep_words(long_bb if open[0] else short_bb)))
+			if dd != null:
+				dd.visible = open[0]
+			if fold:
+				ul.clear()
+				ul.append_text(UI.keep_words(long_bb if open[0] else short_bb)))
 	# 오른쪽 —— 강화 버튼 (가진 장수 · 2칸 미만 · 아직 안 한 칸) 또는 「강화됨」
 	if is_up:
 		var ch := SheetStyle.chip("강화됨", col, "solid")
