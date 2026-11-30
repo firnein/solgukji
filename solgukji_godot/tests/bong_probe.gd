@@ -134,7 +134,6 @@ func _ready() -> void:
 	for f in str(args.get("in", "")).split(","):
 		rows.append_array(JSON.parse_string(FileAccess.get_file_as_string(f)))
 	if args.has("bank"): RtBattle.melee_bank = float(args.bank)
-	if args.has("stack"): RtBattle.charge_stack_t = float(args.stack)
 	if args.has("cbank"): RtBattle.cav_bank = float(args.cbank)
 	var ncav := int(args.get("cav", "3"))
 	var ns := int(args.get("seeds", "3"))

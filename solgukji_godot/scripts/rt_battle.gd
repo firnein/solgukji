@@ -141,8 +141,6 @@ static var cast_range := 250.0     # 지략 계열(책략으로 치는 유닛) �
 static var caster_idle_charge := 0.5
 static var melee_reach := 130.0    # (예전 근접 중심 거리 —— 11/7 강체부터 판정은 melee_gap 틈. 점검 장면 호환용으로 남김)
 static var cav_bank := 1.0         # 11/30 봉시 기병 3부대 —— 기병은 달려오는 동안 행동 준비를 한 번만 모은다 (근접 공통 melee_bank 2 를 쓰면 닿자마자 0.1초 사이 두 번 쳐 첫 표적이 2초 안에 45% 쓰러졌다 → 30%)
-static var charge_stack_t := 2.0  # 11/30 같은 적이 이 초 안에 이미 돌격을 받았으면 뒤이은 기병의 돌격 보너스(charge_amp)는 겹치지 않는다 (세 기병이 한 적에 몰릴 때)
-var _charged_at := {}              # 돌격을 받은 적 -> 그 시각
 static var melee_bank := 2.0       # 근접은 행동 준비를 이만큼 모아 둔다 —— 걸어가는 동안 쌓았다가 닿자마자 몰아 친다
 static var int_mul := 0.6          # 책략 피해 배율 —— 후열이 안전해진 만큼 (고유기 제외). 등급별 INT_TIER 를 곱한다
 static var int_tier := {3: 1.5, 4: 1.35, 5: 0.85, 6: 0.7, 7: 0.75, 8: 0.8}   # 공격자 카드 등급별 책략 배율 (10/31 측정 —— 낮은 등급 지략이 약하고 높은 등급이 세다)
@@ -2521,10 +2519,7 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 				_mu_pre *= engage_v("brace", 1.0)      # 11/28 합성 배율(Battle._matchup)로 —— 묶기 범위 안에서
 				painted_charge = "brace"
 			else:
-				var stacked: bool = charge_stack_t > 0.0 and _tm - float(_charged_at.get(d, -1e9)) < charge_stack_t
-				if not stacked:
-					_charged_at[d] = _tm
-					m *= (cav_charge if DB.class_ratio_on else 1.0) * (1.0 + mv(a, "charge_amp"))      # 11/28 병종 배율 끔 —— 돌격 배율은 빼고(몫은 기병 class_base 능력치로) 돌격 특기(charge_amp)만
+				m *= (cav_charge if DB.class_ratio_on else 1.0) * (1.0 + mv(a, "charge_amp"))      # 11/28 병종 배율 끔 —— 돌격 배율은 빼고(몫은 기병 class_base 능력치로) 돌격 특기(charge_amp)만
 				if not DB.class_ratio_on and ratio_probe_on:
 					_rp_pre *= cav_charge
 				stats["charges"] = stats.get("charges", 0) + 1
