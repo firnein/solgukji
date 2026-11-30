@@ -2114,8 +2114,9 @@ func _ult_tgt(t: String, tgt: String) -> String:
 
 
 ## 고유기 대기 시간 (11/4 사용자: 병종이 아니라 장수마다) —— 전투 시작 뒤 이 초가 지나야 쓴다.
-## 고유기 세기 점수(타격 배율 × 대상 수 + 상태 · 버프 · 회복 · 사기)가 클수록 늦게: 10 ~ 26초. ULT_WAIT 에 적은 장수는 그 값
-const ULT_WAIT := {"여포": 22.0}      # 측정으로 따로 맞춘 장수 (신화 여포는 기병 첫 돌격으로 10초 안에 터지던 장수)
+## 고유기 세기 점수(타격 배율 × 대상 수 + 상태 · 버프 · 회복 · 사기)가 클수록 늦게: 4 ~ 9초. ULT_WAIT 에 적은 장수는 그 값
+## 11/30 1.2t 뒤 대전 한 판이 중앙값 22 → 15초로 짧아져 7등급 이상이 고유기를 한 번도 못 쓴 비율이 32 → 72% (실제 온라인 기록) —— 대기를 판 길이에 맞춰 절반으로
+const ULT_WAIT := {"여포": 8.0}      # 측정으로 따로 맞춘 장수 (신화 여포는 기병 첫 돌격으로 일찍 터지던 장수) · 11/30 22 → 8 (판 중앙값 15초 —— 11초면 8초 안팎에 쓰러져 8판 중 1번)
 const TGT_N := {"front1": 1.0, "back1": 1.0, "front3": 2.2, "back2": 1.8, "denseLine": 2.2, "all": 3.5,
 	"line:후군": 2.0, "line:선봉+전군": 2.0}
 
@@ -2136,7 +2137,7 @@ func ult_score(u: Dictionary) -> float:
 	return sc
 
 
-## 장수창 고유기 꼬리표 —— "8초부터", 기 모으기가 공통값(2.5초)과 다르면 " · 기 1.5초" 를 붙인다 (11/22)
+## 장수창 고유기 꼬리표 —— "8초부터", 기 모으기가 공통값(data/ultimates.json wind, 11/30 1.5초)과 다르면 " · 기 1.5초" 를 붙인다 (11/22)
 func ult_when(u: Dictionary) -> String:
 	var s := "%d초부터" % roundi(float(u.get("wait", 14.0)))
 	if bool(u.get("mini", false)):
@@ -2152,7 +2153,7 @@ func ult_wait(k: String, u: Dictionary) -> float:
 		return float(u.wait)
 	if ULT_WAIT.has(person(k)):
 		return ULT_WAIT[person(k)]
-	return clampf(6.0 + ult_score(u) * 0.7, 8.0, 18.0)      # 11/6 밸런스: 대기 10~26초가 판 길이(약 38초)의 절반 → 8~18초
+	return clampf(3.0 + ult_score(u) * 0.35, 4.0, 9.0)      # 11/6 밸런스: 대기 10~26초가 판 길이(약 38초)의 절반 → 8~18초 · 11/30 판 길이 15~20초 → 4~9초
 
 
 ## 능력치 보정 (솔국지 확장, data/cards_ext.json stat_adjust) —— 원본 HTML 수치(game.json)는 그대로 두고 곱한다.

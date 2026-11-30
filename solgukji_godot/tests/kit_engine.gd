@@ -517,6 +517,18 @@ func _check_events() -> void:
 			p_note[who] = int(p_note.get(who, 0)) + 1
 			if str(e.slot) != "p" or e.has("up"):
 				sk_bad += 1
+	if ult_ok == 0:      # 11/30 고유기 대기가 판 길이(15~20초)에 맞춰 짧아진 뒤 씨앗 101 은 다른 장수들 고유기가 먼저 터져 두 키트 장수가 못 쓴다 —— 고유기 사건 검사만 씨앗을 더 본다
+		for sd2 in [102, 103, 104]:
+			var res2: Array = _run(a, b, _pol({"c190": ["e", "r"]}, {"c181": ["q"]}), sd2)
+			var ka2: String = res2[1]["A:c190"]
+			var kb2: String = res2[1]["B:c181"]
+			for e in res2[0].ev:
+				var who2 := str(e.get("a", e.get("f", "")))
+				if str(e.get("fx", "")) in ["ult", "ult_warn", "ult_join"] and not e.has("kup") and (who2 == ka2 or who2 == kb2):
+					if str(e.get("slot", "")) == "r" and bool(e.get("up", false)) == (who2 == ka2):
+						ult_ok += 1
+					else:
+						ult_bad += 1
 	ok(sk_ok > 0 and sk_bad == 0, "기술 사건 —— 칸 q/w/e 와 강화 여부(up)가 맞다 (%d건 · 어긋남 %d)" % [sk_ok, sk_bad])
 	ok(ult_ok > 0 and ult_bad == 0, "고유기 사건(ult · ult_warn · ult_join) —— 칸 r 과 강화 여부 (%d건 · 어긋남 %d)" % [ult_ok, ult_bad])
 	ok(int(p_note.get(ka, 0)) == 1 and int(p_note.get(kb, 0)) == 1 and p_note.size() == 2, "고유 특기 알림(fx passive · slot p) —— 키트 장수마다 한 번 %s" % str(p_note))
