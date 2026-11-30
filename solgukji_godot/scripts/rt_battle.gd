@@ -1471,7 +1471,13 @@ func _ready_to_hit(u: Unit) -> bool:
 	if u.ranged:
 		u.tgt = _nearest_ranged_target(u, _foes_of(u))
 		return u.tgt != null
-	return u.tgt != null and u.tgt.alive and not _hidden(u.tgt) and _gap(u, u.tgt) <= _reach(u) + 2.0
+	if u.tgt != null and u.tgt.alive and not _hidden(u.tgt) and _gap(u, u.tgt) <= _reach(u) + 2.0:
+		return true
+	if rogue_touch and u.c.tag == "도적":      # 11/30 지나가며 치기 —— 후열로 가는 길에 맞닿은 적(길을 막거나 도적을 치는 적)은 그 자리에서 친다. 가는 길(u.tgt)은 그대로 (치는 적은 front1 이 사거리 안에서 고른다)
+		for o in _foes_of(u):
+			if o.alive and not _hidden(o) and _gap(u, o) <= _reach(u) + 2.0:
+				return true
+	return false
 
 
 # ───────── 발자국 기하 ─────────

@@ -108,6 +108,7 @@ func _real() -> void:
 	var n := 0
 	var len_s := 0.0
 	var wa := 0.0
+	var dmg_all := 0.0
 	for b in rows:
 		var me := _side(b.me)
 		var foe := _side(b.foe)
@@ -138,6 +139,8 @@ func _real() -> void:
 					var g: Dictionary = agg[tg]
 					g.n += 1
 					g.spd += float(u.c.spd)
+					g["dmg"] = float(g.get("dmg", 0.0)) + float(u.dmg)
+					dmg_all += float(u.dmg)
 					if int(u.c.tier) >= 3 and int(u.c.tier) <= 6:      # 11/30 3~6등급 중 준 피해 0 인 부대 몫
 						g["mid"] = int(g.get("mid", 0)) + 1
 						if float(u.dmg) <= 0.0:
@@ -174,6 +177,7 @@ func _real() -> void:
 		print("  %s | %d | %.0f | %.1f | %.0f | %.2f | %s | %s" % [tg, g.n, g.spd / g.n, g.touch / maxf(1, g.tn), g.mv_d / maxf(0.01, g.mv_t),
 			g.acts / maxf(0.01, g.contact_t), ("%.1f" % (g.kit_t / g.sk)) if g.sk > 0 else "-",
 			("%.0f%% (%d)" % [100.0 * g.get("zero", 0) / g.mid, g.mid]) if g.get("mid", 0) > 0 else "-"])
+		print("    피해 몫 %.1f%%" % (100.0 * float(g.get("dmg", 0.0)) / maxf(1.0, dmg_all)))
 		if args.has("path"):
 			print("    곧은 거리 %.0f · 맞닿기까지 걸은 길 %.0f · 첫 피해 %.1f초 (%d/%d) · 피해 없이 무너짐 %d" % [g.d0 / g.n, g.path / g.n,
 				g.get("hit_s", 0.0) / maxf(1, g.get("hit_n", 0)), g.get("hit_n", 0), g.n, g.get("die0", 0)])
