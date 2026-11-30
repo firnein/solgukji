@@ -794,11 +794,11 @@ const MINOR := {
 ## 11/5 사용자: 격려가 69명에게 몰렸다 —— 인물마다 연의 일화로 나눈다 (MINOR_PERSON 이 축 · 병종보다 먼저)
 const MINOR_STORY := {
 	"vanguard": {"n": "선봉 돌파", "every": 3, "mult": 1.4, "kind": "phys", "morale": 3.0},
-	"duel": {"n": "일기토", "every": 4, "mult": 1.7, "kind": "phys", "self": {"stat": "atk", "amt": 0.08, "dur": 2}},           # 사수관 · 백마 · 반하의 일기토
+	"duel": {"n": "일기토", "every": 4, "mult": 1.5, "kind": "phys", "self": {"stat": "atk", "amt": 0.08, "dur": 2}},           # 사수관 · 백마 · 반하의 일기토
 	"lone_ride": {"n": "단기 돌파", "every": 3, "mult": 1.3, "kind": "phys", "back": true, "self": {"stat": "spd", "amt": 0.1, "dur": 2}},   # 장판파
 	"xiliang": {"n": "서량 철기", "every": 3, "mult": 1.3, "kind": "phys", "foe": {"stat": "spd", "amt": -0.1, "dur": 2}},
 	"white_horse": {"n": "백마의종", "every": 3, "mult": 1.0, "kind": "phys", "back": true, "extra": 0.5},
-	"cleave": {"n": "방천화극", "every": 4, "mult": 1.5, "kind": "phys", "extra": 0.4},
+	"cleave": {"n": "방천화극", "every": 4, "mult": 1.3, "kind": "phys", "extra": 0.3},
 	"conquer": {"n": "소패왕의 돌격", "every": 3, "mult": 1.4, "kind": "phys", "morale": 4.0},
 	"tiger": {"n": "사호", "every": 3, "mult": 1.5, "kind": "phys", "back": true},                  # 범을 쏘아 잡은 손권
 	"raid": {"n": "강상 기습", "every": 3, "mult": 1.4, "kind": "phys", "back": true, "morale": 2.0},   # 수적 · 설중분전 · 백의도강
