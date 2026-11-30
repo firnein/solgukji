@@ -1907,10 +1907,23 @@ func _flank_way(u: Unit, t: Unit, foes: Array):
 	if not _flank.has(u):
 		var sd := signf(u.pos.y - c.y)
 		_flank[u] = sd if sd != 0.0 else (1.0 if u.slot % 2 == 0 else -1.0)
-	var half := 0.0
+	# 11/30 우회 길 줄임 —— 예전에는 적 무리 전체 폭 + 60 바깥을 지나 노리는 적 바로 옆(x − 30)까지 갔다(첫 맞닿음 7.1초 · 3~6등급 피해 0 이 65%).
+	# 이제 도적과 노리는 적 사이에 선 적(가로막는 적)만 보고, 그 적들의 돌아갈 쪽 가장자리 + 20 바깥 · 그 적들의 앞줄 x 를 지난다. 앞줄을 지나면 곧장 노리는 적으로
+	var sd: float = _flank[u]
+	var edge := -INF
+	var front := INF
 	for o in foes:
-		half = maxf(half, absf(o.pos.y - c.y) + o.hw)
-	return Vector2(t.pos.x - ahead * 30.0, c.y + _flank[u] * (half + u.hw + 60.0))
+		if o == t:
+			continue
+		var fx: float = (o.pos.x - u.pos.x) * ahead
+		if fx <= 0.0 or (t.pos.x - o.pos.x) * ahead <= -o.hw:
+			continue
+		edge = maxf(edge, (o.pos.y - c.y) * sd + o.hw)
+		front = minf(front, fx - o.hw)
+	if front == INF or front < 20.0:
+		return null
+	edge = maxf(edge, (t.pos.y - c.y) * sd + t.hw)
+	return Vector2(u.pos.x + ahead * front, c.y + sd * (edge + u.hw + 20.0))
 
 
 func _choose(u: Unit, foes: Array) -> Unit:

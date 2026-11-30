@@ -20,6 +20,9 @@ class PRt extends RtBattle:
 		super._move()
 		for u in units:
 			if not u.alive:
+				if m.has(u) and not m[u].has("dead_t"):
+					m[u]["dead_t"] = _tm
+					m[u]["killer"] = u.last_hit.c.tag if u.last_hit != null else "-"
 				continue
 			var r := _row(u)
 			r.alive_t += TICK
@@ -31,6 +34,12 @@ class PRt extends RtBattle:
 				r.touch = _tm
 			if r.touch >= 0.0:
 				r.contact_t += TICK
+			if not r.has("d0") and u.tgt != null:      # 11/30 도적 길 —— 처음 노린 적까지 곧은 거리 · 걸은 길 · 첫 피해 시각
+				r["d0"] = u.pos.distance_to(u.tgt.pos)
+			if r.touch < 0.0:
+				r["path"] = float(r.get("path", 0.0)) + sp * TICK
+			if not r.has("hit_t") and u.dmg > 0.0:
+				r["hit_t"] = _tm
 			var nx: Array = u.sk_next
 			var pv: Array = sk_prev.get(u, [])
 			for j in nx.size():
@@ -55,6 +64,12 @@ func _ready() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("flank"):      # 우회 속도 배율 비교 (RtBattle.flank_spd)
 		RtBattle.flank_spd = float(args.flank)
+	if args.has("hidden"):      # 11/30 숨은 병종 효과(도적 회피 등) 켜고 비교
+		Battle.hidden_class_on = true
+	if args.has("rt0"):      # 11/30 도적이 후열만 고르는 규칙(rogue_touch) 끄고 비교
+		RtBattle.rogue_touch = false
+	if args.has("noflank"):      # 11/30 도적 우회 끔 (곧장 간다) —— 비교용
+		RtBattle.probe_rogue_flank = false
 	_cards()
 	if args.has("in"):
 		_real()
@@ -123,10 +138,27 @@ func _real() -> void:
 					var g: Dictionary = agg[tg]
 					g.n += 1
 					g.spd += float(u.c.spd)
+					if int(u.c.tier) >= 3 and int(u.c.tier) <= 6:      # 11/30 3~6등급 중 준 피해 0 인 부대 몫
+						g["mid"] = int(g.get("mid", 0)) + 1
+						if float(u.dmg) <= 0.0:
+							g["zero"] = int(g.get("zero", 0)) + 1
 					if x.touch >= 0.0:
 						g.touch += x.touch
 						g.tn += 1
 					g.mv_t += x.mv_t
+					g["d0"] = float(g.get("d0", 0.0)) + float(x.get("d0", 0.0))
+					g["path"] = float(g.get("path", 0.0)) + float(x.get("path", 0.0))
+					if x.has("hit_t"):
+						g["hit_s"] = float(g.get("hit_s", 0.0)) + float(x.hit_t)
+						g["hit_n"] = int(g.get("hit_n", 0)) + 1
+					if not u.alive and not x.has("hit_t"):
+						g["die0"] = int(g.get("die0", 0)) + 1
+						g["die0_t"] = float(g.get("die0_t", 0.0)) + float(x.get("dead_t", 0.0))
+						var kk: Dictionary = g.get("kill", {})
+						kk[x.get("killer", "-")] = int(kk.get(x.get("killer", "-"), 0)) + 1
+						g["kill"] = kk
+					if u.alive and not x.has("hit_t"):
+						g["live0"] = int(g.get("live0", 0)) + 1
 					g.mv_d += x.mv_d
 					g.acts += x.acts
 					g.contact_t += x.contact_t
@@ -135,12 +167,17 @@ func _real() -> void:
 						g.kit_t += x.alive_t
 				bt.units.clear()
 	print("② 온라인 기록 덱 %d판 · 판 길이 %.1f초 · 기록 쪽 승률 %.0f%%" % [n, len_s / maxf(1, n), 100.0 * wa / maxf(1, n)])
-	print("  병종 | 부대 | 카드 spd | 첫 맞닿음 초 | 걷는 속도 px/초 | 맞닿은 뒤 초당 행동 | 키트 기술 간격 초")
+	print("  병종 | 부대 | 카드 spd | 첫 맞닿음 초 | 걷는 속도 px/초 | 맞닿은 뒤 초당 행동 | 키트 기술 간격 초 | 3~6등급 피해 0")
 	for tg in TAGS:
 		if not agg.has(tg): continue
 		var g: Dictionary = agg[tg]
-		print("  %s | %d | %.0f | %.1f | %.0f | %.2f | %s" % [tg, g.n, g.spd / g.n, g.touch / maxf(1, g.tn), g.mv_d / maxf(0.01, g.mv_t),
-			g.acts / maxf(0.01, g.contact_t), ("%.1f" % (g.kit_t / g.sk)) if g.sk > 0 else "-"])
+		print("  %s | %d | %.0f | %.1f | %.0f | %.2f | %s | %s" % [tg, g.n, g.spd / g.n, g.touch / maxf(1, g.tn), g.mv_d / maxf(0.01, g.mv_t),
+			g.acts / maxf(0.01, g.contact_t), ("%.1f" % (g.kit_t / g.sk)) if g.sk > 0 else "-",
+			("%.0f%% (%d)" % [100.0 * g.get("zero", 0) / g.mid, g.mid]) if g.get("mid", 0) > 0 else "-"])
+		if args.has("path"):
+			print("    곧은 거리 %.0f · 맞닿기까지 걸은 길 %.0f · 첫 피해 %.1f초 (%d/%d) · 피해 없이 무너짐 %d" % [g.d0 / g.n, g.path / g.n,
+				g.get("hit_s", 0.0) / maxf(1, g.get("hit_n", 0)), g.get("hit_n", 0), g.n, g.get("die0", 0)])
+			print("    피해 없이 무너진 시각 %.1f초 · 누가 %s · 피해 없이 살아 끝남 %d" % [g.get("die0_t", 0.0) / maxf(1, g.get("die0", 0)), str(g.get("kill", {})), g.get("live0", 0)])
 
 
 ## 창병 위주 9장(창병 5 + 나머지 4) 대 무작위 9장 —— 같은 등급, --deck=5,7 --n=12 쌍 × 자리 2
