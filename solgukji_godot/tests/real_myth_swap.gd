@@ -21,6 +21,19 @@ func _ready() -> void:
 		DB.caster_skill_on = false
 		DB._reskill()
 		RtBattle.caster_idle_charge = 0.0
+	if a.has("abl"):      # 측정용 메모리 수정 —— k.<id>.<칸>.<키>=값 (키트 칸 수치) · c.<id>.<능력치>=배율 · t.<특기>.<키>=값 · s.<인물>.<키>=값 (고유 특기 sig) · u.<인물>.<i>.mult=값 (고유기), + 로 여럿
+		for one in str(a.abl).split("+", false):
+			var kv := one.split("=")
+			var ks := kv[0].split(".")
+			var v := float(kv[1])
+			match ks[0]:
+				"k": (preload("res://scripts/kit.gd").data()[ks[1]][ks[2]] as Dictionary)[ks[3]] = v
+				"c": DB.C[ks[1]][ks[2]] = float(DB.C[ks[1]][ks[2]]) * v
+				"t": DB.PSV.traits[ks[1]].m[ks[2]] = v
+				"s": DB.PSV.sig[ks[1]][2][ks[2]] = v
+				"u": DB.ULT.list[ks[1]].eff[int(ks[2])][ks[3]] = v
+		DB._psv_cache.clear()
+		Battle._stk_cache.clear()
 	var mode := str(a.get("mode", "repro"))
 	var part := int(a.get("part", "1"))
 	var parts := int(a.get("parts", "1"))
@@ -42,6 +55,9 @@ func _ready() -> void:
 		feats8 = feats8.filter(func(k): return only.has(k))
 	var feats7: Array = DB.by_tier(7).filter(func(k): return not DB.is_foe(k) and not DB.is_kiin(k) and DB.C[k].kind != "retired")
 	feats7.sort()
+	if a.has("only"):      # --only 는 swap7 에도
+		var only7: Array = Array(str(a.only).split(",", false))
+		feats7 = feats7.filter(func(k): return only7.has(k))
 	var done := {}      # --resume=앞 출력 파일 —— 이미 잰 (판 · 쪽 · 신화 · 씨앗) 은 건너뛴다
 	if a.has("resume") and FileAccess.file_exists(str(a.resume)):
 		for line in FileAccess.get_file_as_string(str(a.resume)).split("
@@ -66,17 +82,18 @@ func _ready() -> void:
 		if not (b.me_plan as Array).is_empty() or not (b.foe_plan as Array).is_empty():
 			plan = {"A": {"p": b.me_plan, "own": b.me_own, "perm": []}, "B": {"p": b.foe_plan, "own": [], "perm": []}}
 		if mode == "repro":
-			for flip in ([false, true] if bool(b.foe_human) else [false]):
-				var r := _run(me, foe, plan, int(b.seed), flip)
-				var mine := "B" if flip else "A"
-				var left := 0.0
-				var fl := 0.0
-				for u in r.roster:
-					if u.camp == mine: left += maxf(0.0, float(u.left))
-					else: fl += maxf(0.0, float(u.left))
-				var w: bool = bool(r.win) != flip and not bool(r.draw)
-				f.store_line(JSON.stringify({"bi": bi, "day": b.day, "flip": flip, "win": w, "draw": bool(r.draw), "left": left, "foe_left": fl,
-					"rec_win": b.win, "rec_draw": b.draw, "rec_left": b.left, "rec_foe_left": b.foe_left, "items": not (b.me.items as Array).is_empty()}))
+			for rs in nseed:
+				for flip in ([false, true] if bool(b.foe_human) else [false]):
+					var r := _run(me, foe, plan, int(b.seed) + rs * 7919, flip)
+					var mine := "B" if flip else "A"
+					var left := 0.0
+					var fl := 0.0
+					for u in r.roster:
+						if u.camp == mine: left += maxf(0.0, float(u.left))
+						else: fl += maxf(0.0, float(u.left))
+					var w: bool = bool(r.win) != flip and not bool(r.draw)
+					f.store_line(JSON.stringify({"bi": bi, "day": b.day, "flip": flip, "win": w, "draw": bool(r.draw), "left": left, "foe_left": fl,
+						"rec_win": b.win, "rec_draw": b.draw, "rec_left": b.left, "rec_foe_left": b.foe_left, "items": not (b.me.items as Array).is_empty(), "units": r.roster.map(func(u): return [u.camp, u.id, u.tag, int(u.tier), float(u.dmg) - float(u.over)])}))
 			continue
 		for sname in ["me", "foe"]:
 			var S: Dictionary = me if sname == "me" else foe

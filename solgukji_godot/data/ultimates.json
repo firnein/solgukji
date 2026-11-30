@@ -141,7 +141,7 @@
     {
      "t": "hit",
      "kind": "phys",
-     "mult": 3.35,
+     "mult": 2.9,
      "tgt": "back1"
     },
     {

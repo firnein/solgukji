@@ -200,6 +200,8 @@ func _save(me: String) -> void:
 	keep["ult"] = (DB.ULT.list[p] as Dictionary).duplicate(true)
 	keep["sig"] = (DB.PSV.sig[p] as Array).duplicate(true) if DB.PSV.sig.has(p) else null
 	keep["psv"] = (DB.PSV.traits["괄목"] as Dictionary).duplicate(true)
+	keep["traits"] = (DB.PSV.traits as Dictionary).duplicate(true)
+	keep["card"] = (DB.C[me] as Dictionary).duplicate(true)
 	keep["aura"] = (DB.AURA[me] as Dictionary).duplicate(true) if DB.AURA.has(me) else null
 	keep["ladder"] = (DB.PSV.ladder[p] as Array).duplicate(true) if DB.PSV.ladder.has(p) else null
 
@@ -211,6 +213,9 @@ func _restore(me: String) -> void:
 	if keep.sig != null:
 		DB.PSV.sig[p] = (keep.sig as Array).duplicate(true)
 	DB.PSV.traits["괄목"] = (keep.psv as Dictionary).duplicate(true)
+	for tn in keep.traits:
+		DB.PSV.traits[tn] = (keep.traits[tn] as Dictionary).duplicate(true) if keep.traits[tn] is Dictionary else keep.traits[tn]
+	DB.C[me] = (keep.card as Dictionary).duplicate(true)
 	if keep.aura != null:
 		DB.AURA[me] = (keep.aura as Dictionary).duplicate(true)
 	if keep.ladder != null:
@@ -265,6 +270,15 @@ func _apply(me: String, ab: String) -> void:
 					DB.PSV.ladder[p] = (DB.PSV.ladder[p] as Array).filter(func(x): return str(x[0]) != tn)
 					continue
 				# 수치 시험: key=값 —— e.mult=1.0 · e.hide=1 · e.cd=12 · w.mult=1.3 · w.def=-0.3 · q.cd=6 · jam=2 · stealth=3 · exec=0.15
+				if one.begins_with("t.") and one.contains("="):      # t.특기이름.키=값 —— 특기 수치 (메모리)
+					var tk := one.substr(2).split("=")
+					var nk := tk[0].split(".")
+					DB.PSV.traits[nk[0]].m[nk[1]] = float(tk[1])
+					continue
+				if one.begins_with("c.") and one.contains("="):      # c.atk=0.9 —— 카드 능력치 배율 (메모리)
+					var ck := one.substr(2).split("=")
+					DB.C[me][ck[0]] = float(DB.C[me][ck[0]]) * float(ck[1])
+					continue
 				if one.contains("="):
 					var kv := one.split("=")
 					var v := float(kv[1])
