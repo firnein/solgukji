@@ -190,6 +190,7 @@ func battle(i: int, run, bt: Dictionary, res: Dictionary, foe_name: String, foe_
 	var a := PlayLog.battle_start_data(bt)
 	a["title"] = _scrub(str(a.title))
 	a["tk"] = PlayLog.tac_state(run)      # 11/22 내 군략 · 연구 상태
+	a["ver"] = Changelog.version()      # 11/30 사용자: 판마다 버전 (실험실 최근 덱 목록에 보인다)
 	if hide:
 		for k in ["foe", "foe_form", "foe_tac", "foe_morale", "foe_equip", "tr_ratio", "foe_plan", "foe_kit"]:
 			a.erase(k)

@@ -206,8 +206,16 @@ static func load_recent(folder: String, limit := 60) -> Array:
 		var parts := str(name_).get_basename().split("_")
 		var room := parts[2] if parts.size() >= 3 else str(name_).get_basename()
 		var found := []
+		var player := ""      # 11/30 이 파일 주인(start 줄) —— 「나」 쪽 덱의 유저 이름
+		var file_ver := "?"   # 예전 기록은 battle_start 에 ver 가 없다 —— start 줄 버전
 		while not file.eof_reached():
 			var line := file.get_line()
+			if line.contains("\"ev\":\"start\""):
+				var st = JSON.parse_string(line)
+				if st is Dictionary:
+					player = str(st.get("player", ""))
+					file_ver = str(st.get("ver", "?"))
+				continue
 			if not line.contains("battle_start"):
 				continue
 			var event = JSON.parse_string(line)
@@ -236,6 +244,8 @@ static func load_recent(folder: String, limit := 60) -> Array:
 				rec["kind"] = str(event.get("kind"))
 				rec["ts"] = float(event.get("ts", 0.0))
 				rec["human"] = side == "me" or bool(event.get("foe_human", false))
+				rec["ver"] = str(event.get("ver", file_ver))
+				rec["who"] = player if side == "me" else (str(event.get("foe_name", "")) if rec.human else "봇")
 				found.append(rec)
 		found.reverse()
 		for rec in found:

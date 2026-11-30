@@ -1848,6 +1848,7 @@ func _put_deck(cp: String, deck: Array, extra := {}) -> void:
 	var s: Dictionary = side[cp]
 	s.deck = deck.duplicate()
 	s.kit = (extra.get("kit", {}) as Dictionary).duplicate(true) if extra.get("kit") is Dictionary else {}
+	s["src"] = (extra.get("src", {}) as Dictionary).duplicate() if extra.get("src") is Dictionary else {}      # 출처(유저 · 버전) —— 온라인 기록 · 저장 편성에서 넣었을 때만
 	for key in ["form", "morale", "equip"]:
 		if extra.has(key):
 			s[key] = extra[key]
@@ -2127,7 +2128,7 @@ func _reload_recent() -> void:
 		var ups := 0
 		for k in rec.kit:
 			ups += (rec.kit[k] as Array).size()
-		var i := _recent_list.add_item("%s · %s · %s · %d일차 · %s · PV %d · %s%s" % [when, rec.room, "대회" if rec.kind == "tour" else "대전", int(rec.day), "사람" if rec.human else "봇",
+		var i := _recent_list.add_item("%s · v%s · %s · %s · %s · %d일차 · PV %d · %s%s" % [when, rec.ver, rec.room, _who(rec), "대회" if rec.kind == "tour" else "대전", int(rec.day),
 			Decks.pv(rec.deck), Decks.summary(rec.deck), (" · 강화 %d칸" % ups) if ups > 0 else ""])
 		_recent_list.set_item_tooltip(i, ", ".join(rec.deck.map(func(k): return DB.C[k].name)))
 	_recent_status.text = ("%s · %d편성" % [ProjectSettings.globalize_path(used), _recent_rows.size()]) if used != "" else "기록 없음 —— 「기록 폴더」로 서버의 playlog_online 을 고르세요"
@@ -2141,8 +2142,21 @@ func _put_recent() -> void:
 	var cps: Array = ["A", "B"] if _ptarget == "AB" else [_ptarget]
 	for j in cps.size():
 		var rec: Dictionary = _recent_rows[sel[mini(j, sel.size() - 1)]]
-		_put_deck(cps[j], rec.deck, {"kit": rec.kit, "form": rec.form, "morale": rec.morale, "equip": rec.equip})
+		_put_deck(cps[j], rec.deck, {"kit": rec.kit, "form": rec.form, "morale": rec.morale, "equip": rec.equip, "src": {"who": _who(rec), "ver": rec.ver}})
 	_say("최근 온라인 덱 → %s" % " · ".join(cps.map(func(cp): return "%s %s" % [_side_name(cp), Decks.summary(side[cp].deck)])))
+
+
+## 최근 덱 한 줄의 유저 이름 (봇이면 「봇」)
+func _who(rec: Dictionary) -> String:
+	var w := str(rec.get("who", ""))
+	return w if w != "" else ("사람" if rec.get("human", false) else "봇")
+
+
+## 저장한 편성 한쪽의 출처 글 —— 「정지훈 · v1.2t」 (없으면 빈 글)
+func _src_text(s) -> String:
+	if not (s is Dictionary) or not (s.get("src") is Dictionary) or (s.src as Dictionary).is_empty():
+		return ""
+	return " (%s · v%s)" % [str(s.src.get("who", "?")), str(s.src.get("ver", "?"))]
 
 
 # ── 탭 7 저장한 편성 ──
@@ -2198,7 +2212,7 @@ func _fill_saved() -> void:
 		var e: Dictionary = _saved[nm]
 		var da: Array = (e.get("A", {}) as Dictionary).get("deck", [])
 		var db: Array = (e.get("B", {}) as Dictionary).get("deck", [])
-		var i := _save_list.add_item("%s   ·  A %d장 : B %d장  ·  %s" % [nm, da.size(), db.size(), str(e.get("t", ""))])
+		var i := _save_list.add_item("%s   ·  v%s  ·  A %d장%s : B %d장%s  ·  %s" % [nm, str(e.get("ver", "?")), da.size(), _src_text(e.get("A")), db.size(), _src_text(e.get("B")), str(e.get("t", ""))])
 		_save_list.set_item_metadata(i, nm)
 
 
@@ -2208,7 +2222,10 @@ func _save_now() -> void:
 	if nm == "":
 		nm = Time.get_datetime_string_from_system(false, true)
 	var st := _state(0)
-	_saved[nm] = {"A": st.A, "B": st.B, "kit_all": _kit_all, "t": Time.get_datetime_string_from_system(false, true)}
+	for cp in ["A", "B"]:      # 11/30 사용자: 저장한 편성에 버전 · 유저 이름 (온라인 기록에서 넣은 덱이면 그 유저 · 그 판 버전)
+		if side[cp].get("src") is Dictionary and not (side[cp].src as Dictionary).is_empty():
+			st[cp]["src"] = (side[cp].src as Dictionary).duplicate()
+	_saved[nm] = {"A": st.A, "B": st.B, "kit_all": _kit_all, "ver": Changelog.version(), "t": Time.get_datetime_string_from_system(false, true)}
 	_write_saved()
 	_fill_saved()
 	_save_name.text = ""
@@ -2232,7 +2249,7 @@ func _load_pick() -> void:
 		var deck: Array = (s.get("deck", []) as Array).filter(func(k): return DB.C.has(str(k)) and DB.C[str(k)].kind != "retired").map(func(k): return str(k)).slice(0, 9)
 		var form := str(s.get("form", "eorin"))
 		_put_deck(cp, deck, {"kit": Share.clean_kit(s.get("kit", {}), deck), "form": form if FORMS.has(form) else "eorin",
-			"morale": clampi(int(s.get("morale", 100)), 10, 150), "equip": bool(s.get("equip", true))})
+			"morale": clampi(int(s.get("morale", 100)), 10, 150), "equip": bool(s.get("equip", true)), "src": s.get("src", {})})
 	_say("편성 「%s」 불러옴 → %s" % [nm, " · ".join(cps.map(func(cp): return _side_name(cp)))])
 
 
