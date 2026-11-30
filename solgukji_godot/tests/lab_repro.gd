@@ -2,7 +2,8 @@ extends Node
 const Share := preload("res://scripts/lab/lab_share.gd")
 const Kit := preload("res://scripts/kit.gd")
 ## 11/30 「이게 저런식으로 쳐발릴 정도야?」 —— 실험실 관전(시드 428929) 두 덱을 실험실과 같은 길(Share.battle → RtBattle.run · Run.policy_for)로 여러 시드 (측정 전용)
-##   godot --headless --path . res://tests/lab_repro.tscn -- [--seeds=200] [--s0=1] [--one=428929] [--who=여포]
+##   godot --headless --path . res://tests/lab_repro.tscn -- [--seeds=200] [--s0=1] [--one=428929] [--who=여포] [--bord=여포,마초,장료] [--pairs=1 --pn=24]
+##   --bord: B 앞 세 기병의 덱 줄 순서(= 선봉 열 1 · 2 · 3) · --pairs: who 가 준 · 받은 피해를 상대별(측면 · 후방 따로) · 표적별 시간 · 첫 맞닿음
 ## A = 안월진 (감녕 · 여몽 · 주유 · 동탁(강화 W · P) · 손권 · 조조 · 순욱 · 장로 · 전위), B = 봉시진 (여포 · 마초 · 장료 · 화웅 · 황충 · 곽가 · 진궁 · 장비 · 우길). 양쪽 장비 · 사기 100
 ## 지표: A 승률 · 판 길이(턴) · 남은 병력 % · 장수별 준 피해 몫 · 받은 피해 · 격파 · 여포(--who) 준 피해 내역 (평타 · Q · W · E · 고유기 · 특기 · 반격 · 지속)
 
@@ -54,15 +55,45 @@ class RLab extends RtBattle:
 		var k := _why(a)
 		src[a.key][k] = float(src[a.key].get(k, 0.0)) + d
 
+	var who := ""
+	var tl := {}            # who 의 표적별 시간 (맞닿음 / 아님)
+	var first := ""
+	func _record() -> void:
+		super._record()
+		for u in units:
+			if u.alive and DB.person(u.c.id) == who and u.tgt != null and u.tgt.alive:
+				var tc := _gap(u, u.tgt) <= TOUCH + 3.0
+				var k := "%s%s" % [DB.person(u.tgt.c.id), "(붙음)" if tc else ""]
+				tl[k] = float(tl.get(k, 0.0)) + TRACK_EVERY
+				if tc and first == "":
+					first = "%s@%.1f" % [DB.person(u.tgt.c.id), _tm]
+	var pair := {}          # "공격자>맞은 쪽" -> 피해
+	var dirn := {}          # "공격자>맞은 쪽" 방향 -> 피해 (측면 · 후방)
+	func _pair(a: Unit, d: Unit, before: float, dr := "") -> void:
+		var x: float = a.dmg - before
+		if x == 0.0:
+			return
+		var k := "%s>%s" % [DB.person(a.c.id), DB.person(d.c.id)]
+		pair[k] = float(pair.get(k, 0.0)) + x
+		if dr != "":
+			dirn[k + dr] = float(dirn.get(k + dr, 0.0)) + x
+
 	func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0) -> void:
 		var b0: float = a.dmg
+		var dr := ""
+		var v := (a.pos - d.pos)
+		if v.length() > 0.1 and not _in_ult:
+			var ang := absf(d.fwd.angle_to(v))
+			dr = "(후방)" if ang > PI * 2.0 / 3.0 else ("(측면)" if ang > PI / 3.0 else "")
 		super.phys_hit(a, d, mult, no_counter, pierce)
 		_book(a, b0)
+		_pair(a, d, b0, dr)
 
 	func int_hit(a: Unit, d: Unit, mult: float, spread: int) -> void:
 		var b0: float = a.dmg
 		super.int_hit(a, d, mult, spread)
 		_book(a, b0)
+		_pair(a, d, b0)
 
 
 var args := {}
@@ -78,8 +109,20 @@ func _ready() -> void:
 		Kit.trans = true
 		Kit.kiin = true
 		Kit.up_any = true
-	var da := _ids(DECK_A if str(args.get("alt", "")).find("A") < 0 else ALT_A)
-	var db := _ids(DECK_B if str(args.get("alt", "")).find("B") < 0 else ALT_B)
+	var spa: Array = (DECK_A if str(args.get("alt", "")).find("A") < 0 else ALT_A).duplicate(true)
+	var spb: Array = (DECK_B if str(args.get("alt", "")).find("B") < 0 else ALT_B).duplicate(true)
+	if args.has("bord"):      # --bord=여포,마초,장료 —— B 앞 세 기병(같은 묶음)의 덱 줄 순서만 바꾼다 (자리 열)
+		var nm: PackedStringArray = str(args.bord).split(",")
+		var head := []
+		for x in nm:
+			for e in spb:
+				if e[0] == x:
+					head.append(e)
+		for e in head:
+			spb.erase(e)
+		spb = head + spb
+	var da := _ids(spa)
+	var db := _ids(spb)
 	if da.is_empty() or db.is_empty():
 		get_tree().quit(1)
 		return
@@ -110,8 +153,18 @@ func _ready() -> void:
 		Battle.tr_mul = {"A": 1.0, "B": 1.0}
 		Battle.side_trait = {"A": {}, "B": {}}
 		var b := RLab.new(bt.seed)
+		b.who = str(args.get("who", "여포"))
 		var res: Dictionary = b.run(bt.a.cards, bt.a.form, bt.a.morale, bt.a.equip, bt.b.cards, bt.b.form, bt.b.morale, bt.b.equip, bt.title, bt.foe, [], Run.policy_for(bt))
 		acc.n += 1
+		if not acc.has("pair"):
+			acc["pair"] = {}
+		for k in b.tl:
+			acc.pair["시간 " + k] = float(acc.pair.get("시간 " + k, 0.0)) + b.tl[k]
+		acc.pair["첫 " + b.first.split("@")[0]] = float(acc.pair.get("첫 " + b.first.split("@")[0], 0.0)) + 1.0
+		for k in b.pair:
+			acc.pair[k] = float(acc.pair.get(k, 0.0)) + b.pair[k]
+		for k in b.dirn:
+			acc.pair[k] = float(acc.pair.get(k, 0.0)) + b.dirn[k]
 		acc.w += 0.5 if bool(res.get("draw", false)) else (1.0 if bool(res.win) else 0.0)
 		acc.turns += float(res.get("turns", 0))
 		lens.append(float(res.get("turns", 0)))
@@ -157,6 +210,11 @@ func _ready() -> void:
 	for k in sk:
 		parts.append("%s %.0f%%" % [k, 100.0 * acc.src[k] / maxf(1.0, tot)])
 	print("  %s 준 피해 내역: %s" % [who, " · ".join(parts)])
+	if args.has("pairs"):
+		var pk: Array = acc.get("pair", {}).keys().filter(func(k): return str(k).find(who) >= 0 or str(k).begins_with("시간") or str(k).begins_with("첫") or str(args.pairs) == "all")
+		pk.sort_custom(func(x, y): return acc.pair[x] > acc.pair[y])
+		for k in pk.slice(0, int(args.get("pn", "24"))):
+			print("    %s %.2f" % [k, acc.pair[k] / n])
 	get_tree().quit(0)
 
 
