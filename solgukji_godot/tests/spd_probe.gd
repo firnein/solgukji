@@ -7,6 +7,7 @@ extends Node
 class PRt extends RtBattle:
 	var m := {}      # Unit -> {touch, mv_t, mv_d, acts, sk, alive_t, contact_t}
 	var sk_prev := {}
+	var trace := false
 
 	func _init(s: int) -> void:
 		super(s)
@@ -38,6 +39,16 @@ class PRt extends RtBattle:
 				r["d0"] = u.pos.distance_to(u.tgt.pos)
 			if r.touch < 0.0:
 				r["path"] = float(r.get("path", 0.0)) + sp * TICK
+			if trace and u.c.tag == "도적" and not r.has("back_t") and fmod(_tm + 0.001, 0.5) < TICK:      # --trace : 판마다 도적 길 (0.5초마다)
+				print("   t%.1f %s%d pos(%.0f,%.0f) v%.0f tgt=%s(%.0f,%.0f) gap%.0f touch=%s" % [_tm, u.camp, u.slot, u.pos.x, u.pos.y, sp,
+					u.tgt.c.tag if u.tgt != null else "-", u.tgt.pos.x if u.tgt != null else 0.0, u.tgt.pos.y if u.tgt != null else 0.0, _gap(u, u.tgt) if u.tgt != null else -1.0, r.touch >= 0.0])
+			if u.c.tag == "도적" and not r.has("back_t"):      # 12/1 도적 후열 도착 —— 노리는 원거리 · 책략 부대에 처음 닿은 시각 · 그 전까지 앞줄에 닿은 채 보낸 시간 · 그중 멈춰 선 시간
+				if u.tgt != null and u.tgt.alive and _ranged(u.tgt) and _gap(u, u.tgt) <= _reach(u) + 2.0:
+					r["back_t"] = _tm
+				elif r.touch >= 0.0:
+					r["pre_t"] = float(r.get("pre_t", 0.0)) + TICK
+					if sp <= 5.0:
+						r["stall_t"] = float(r.get("stall_t", 0.0)) + TICK
 			if not r.has("hit_t") and u.dmg > 0.0:
 				r["hit_t"] = _tm
 			var nx: Array = u.sk_next
@@ -68,6 +79,8 @@ func _ready() -> void:
 		Battle.hidden_class_on = true
 	if args.has("rt0"):      # 11/30 도적이 후열만 고르는 규칙(rogue_touch) 끄고 비교
 		RtBattle.rogue_touch = false
+	if args.has("oldlane"):      # 12/1 예전 우회 길 · 후열 표적 바꾸기 (rogue_lane 끔) —— 비교용
+		RtBattle.rogue_lane = false
 	if args.has("noflank"):      # 11/30 도적 우회 끔 (곧장 간다) —— 비교용
 		RtBattle.probe_rogue_flank = false
 	_cards()
@@ -122,6 +135,9 @@ func _real() -> void:
 				Battle.tr_mul = {"A": 1.0, "B": 1.0}
 				Battle.side_trait = {"A": {}, "B": {}}
 				var bt := PRt.new(sd)
+				bt.trace = args.has("trace") and n < int(args.trace)
+				if bt.trace:
+					print("  -- 판 %d" % n)
 				var A: Dictionary = foe if flip else me
 				var B: Dictionary = me if flip else foe
 				var pol := {"A": Run.side_pol({"tac": A.tac}), "B": Run.side_pol({"tac": B.tac})}
@@ -162,6 +178,13 @@ func _real() -> void:
 						g["kill"] = kk
 					if u.alive and not x.has("hit_t"):
 						g["live0"] = int(g.get("live0", 0)) + 1
+					if tg == "도적":
+						if x.has("back_t"):
+							g["back_s"] = float(g.get("back_s", 0.0)) + float(x.back_t)
+							g["back_n"] = int(g.get("back_n", 0)) + 1
+							g["backs"] = g.get("backs", []) + [float(x.back_t)]
+						g["pre_s"] = float(g.get("pre_s", 0.0)) + float(x.get("pre_t", 0.0))
+						g["stall_s"] = float(g.get("stall_s", 0.0)) + float(x.get("stall_t", 0.0))
 					g.mv_d += x.mv_d
 					g.acts += x.acts
 					g.contact_t += x.contact_t
@@ -178,6 +201,11 @@ func _real() -> void:
 			g.acts / maxf(0.01, g.contact_t), ("%.1f" % (g.kit_t / g.sk)) if g.sk > 0 else "-",
 			("%.0f%% (%d)" % [100.0 * g.get("zero", 0) / g.mid, g.mid]) if g.get("mid", 0) > 0 else "-"])
 		print("    피해 몫 %.1f%%" % (100.0 * float(g.get("dmg", 0.0)) / maxf(1.0, dmg_all)))
+		if tg == "도적":
+			var bs: Array = g.get("backs", [])
+			bs.sort()
+			print("    후열 도착 평균 %.1f초 · 중앙값 %.1f초 (%d/%d 부대) · 첫 맞닿음 뒤 도착 전 앞줄 시간 %.2f초 · 그중 멈춰 선 %.2f초" % [g.get("back_s", 0.0) / maxf(1, g.get("back_n", 0)),
+				float(bs[bs.size() / 2]) if not bs.is_empty() else -1.0, g.get("back_n", 0), g.n, g.get("pre_s", 0.0) / g.n, g.get("stall_s", 0.0) / g.n])
 		if args.has("path"):
 			print("    곧은 거리 %.0f · 맞닿기까지 걸은 길 %.0f · 첫 피해 %.1f초 (%d/%d) · 피해 없이 무너짐 %d" % [g.d0 / g.n, g.path / g.n,
 				g.get("hit_s", 0.0) / maxf(1, g.get("hit_n", 0)), g.get("hit_n", 0), g.n, g.get("die0", 0)])

@@ -130,7 +130,7 @@ static var compact_enabled := true
 const LAY_FULL := 150000.0
 const LAY_MIN := 0.62
 var lay := 1.0
-const SPEED := {"창병": 85.0, "도적": 90.0, "기병": 95.0, "궁병": 55.0, "책사": 50.0, "유생": 50.0, "모사": 50.0}      # 11/29 사용자 "창병 전반적으로 속도가 너무 느린데?" · "기병, 도적쪽 속도가 거의 두배 차이" —— 창병 62 → 85 (기병 95 · 도적 105 와 ±25% 안, tests/spd_probe). 같은 날 "도적이 너무 빠르네" —— 도적 105 → 90 (기병보다 느리게) · class_base 기병 · 도적 spd 배율 1.0
+const SPEED := {"창병": 85.0, "도적": 150.0, "기병": 95.0, "궁병": 55.0, "책사": 50.0, "유생": 50.0, "모사": 50.0}      # 11/29 사용자 "창병 전반적으로 속도가 너무 느린데?" · "기병, 도적쪽 속도가 거의 두배 차이" —— 창병 62 → 85 (기병 95 · 도적 105 와 ±25% 안, tests/spd_probe). 같은 날 "도적이 너무 빠르네" —— 도적 105 → 90 (기병보다 느리게) · class_base 기병 · 도적 spd 배율 1.0 · 12/1 사용자 "도적은 적 후열에 좀 더 빨리 도착해야함" —— 도적 90 → 150 (후열 도착 중앙값 6.8 → 4초대, tests/spd_probe 후열 도착 · 우회 길은 _flank_lane)
 static var bow_range := 250.0      # 궁병 사거리 (점검 장면이 바꿔 볼 수 있게 static)
 static var cast_range := 250.0     # 지략 계열(책략으로 치는 유닛) 사거리 —— 이 값 하나가 실제 사거리다 (병종 배율 class_guard.range 의 책략계 0.8 은 11/26 뺐다)
 ## 11/26 사용자 "책략계 사거리 올려봐" —— 실제 176(220 × 0.8) → 250 (궁병과 같다). 실제 대전 650판(tests/imm_skill --all=1, docs/불멸_기술횟수_1126.md):
@@ -1862,7 +1862,7 @@ func _depth_update() -> void:
 
 
 ## 도적 우회 길목 —— 아직 노리는 적보다 앞(우리 쪽)에 있으면 적 무리 옆 바깥 점, 지나갔으면 null (곧장 친다)
-var _flank := {}        # 유닛 -> 돌아갈 쪽 (+1 · -1), 처음 한 번 정한다
+var _flank := {}        # 유닛 -> 돌아갈 쪽 (+1 · -1), 처음 한 번 정한다 (rogue_lane: [노리는 적, 쪽] —— 노리는 적이 바뀌면 다시)
 var _rogue_held := {}   # [도적, 창병] -> 남은 붙잡힘 초 (도적 대책 2)
 static var rogue_hold := 2.5      # 11/19 창병이 맞닿은 도적을 붙잡는 초 (0 이면 예전처럼 흘려 지나간다)
 static var escort_w := 0.4        # 11/19 도적 대책 1 —— 우리 후열에 붙은 적 기병 · 도적을 놀던 근접 부대가 고를 때 거리 배율 (1 이면 예전)
@@ -1910,6 +1910,8 @@ func _flank_way(u: Unit, t: Unit, foes: Array):
 	var ahead := 1.0 if u.camp == "A" else -1.0       # A 는 +x 로 나아간다
 	if (t.pos.x - u.pos.x) * ahead < 40.0:
 		return null
+	if rogue_lane:
+		return _flank_lane(u, t, foes, ahead)
 	var c := _centroid(foes)
 	if not _flank.has(u):
 		var sd := signf(u.pos.y - c.y)
@@ -1931,6 +1933,47 @@ func _flank_way(u: Unit, t: Unit, foes: Array):
 		return null
 	edge = maxf(edge, (t.pos.y - c.y) * sd + t.hw)
 	return Vector2(u.pos.x + ahead * front, c.y + sd * (edge + u.hw + 20.0))
+
+
+## 12/1 사용자 "도적은 적 후열에 좀 더 빨리 도착해야함" —— 예전 길(위)은 적 무리 한쪽 끝 바깥까지 옆으로 크게 걸었다(첫 4초에 옆으로 200 · 앞으로 200).
+## 이제 도적과 노리는 적을 잇는 길에 실제로 걸치는 적(가로막는 적)만 보고, 그 무리의 가까운 쪽 가장자리 + 20 바깥 · 그 적들의 앞줄 x 를 지난다.
+## 길에 걸치는 적이 없으면 곧장 간다. 돌아갈 쪽은 도적 → 길목 → 노리는 적 길이가 짧은 쪽 (노리는 적이 바뀔 때만 다시 고른다)
+static var rogue_lane := true      # 끄면 예전 길 (비교용, tests/spd_probe --oldlane)
+func _flank_lane(u: Unit, t: Unit, foes: Array, ahead: float):
+	var to := t.pos - u.pos
+	var ln := to.length()
+	if ln < 1.0:
+		return null
+	var dir := to / ln
+	var perp := Vector2(-dir.y, dir.x)
+	var lo := INF      # 길에 걸친 적들이 차지한 y 범위
+	var hi := -INF
+	var front := INF
+	for o in foes:
+		if o == t:
+			continue
+		var v: Vector2 = o.pos - u.pos
+		var s := v.dot(dir)
+		if s <= 0.0 or s >= ln:
+			continue
+		if absf(v.dot(perp)) > _extent(o, perp) + _extent(u, perp) + 10.0:
+			continue
+		lo = minf(lo, o.pos.y - o.hw)
+		hi = maxf(hi, o.pos.y + o.hw)
+		front = minf(front, (o.pos.x - u.pos.x) * ahead - o.hw)
+	if front == INF or front < 20.0:
+		return null
+	var fx := u.pos.x + ahead * front
+	var p_hi := Vector2(fx, hi + u.hw + 20.0)
+	var p_lo := Vector2(fx, lo - u.hw - 20.0)
+	var k: Array = _flank.get(u, [])
+	var sd: float
+	if k.size() == 2 and k[0] == t:
+		sd = k[1]
+	else:
+		sd = 1.0 if u.pos.distance_to(p_hi) + p_hi.distance_to(t.pos) <= u.pos.distance_to(p_lo) + p_lo.distance_to(t.pos) else -1.0
+		_flank[u] = [t, sd]
+	return p_hi if sd > 0.0 else p_lo
 
 
 func _choose(u: Unit, foes: Array) -> Unit:
@@ -1965,7 +2008,7 @@ func _choose(u: Unit, foes: Array) -> Unit:
 		if (u.c.tag == "기병" or u.c.tag == "도적") and _ranged(o):
 			w = 0.6 if u.c.tag == "도적" else 0.75
 		if u.tgt == o:
-			w *= 0.8            # 노리던 적을 쉽게 바꾸지 않는다
+			w *= 0.5 if (dive and rogue_lane) else 0.8            # 노리던 적을 쉽게 바꾸지 않는다 (12/1 후열로 가는 도적은 더 굳게 —— 0.5초마다 다른 후열로 바꿔 지그재그로 걸었다)
 		# 11/19 사용자: 도적 대책 1 (호위) —— 우리 원거리 · 책략 부대에 붙은 적 기병 · 도적은 근접 부대(도적 제외)가 막으러 간다.
 		# 맞붙어 묶인 부대는 여기 오지 않는다(_choose 는 묶이지 않았을 때만) —— 놀거나 막혀 기다리던 부대가 돌아선다
 		if escort_w < 1.0 and not _ranged(u) and u.c.tag != "도적" and (o.c.tag == "도적" or o.c.tag == "기병") 				and o.tgt != null and o.tgt.alive and o.tgt.camp == u.camp and _ranged(o.tgt) and _gap(o, o.tgt) <= (intercept_r if intercept else TOUCH + 6.0) and d < ESCORT_R:
@@ -1987,7 +2030,8 @@ func _choose(u: Unit, foes: Array) -> Unit:
 				# 11/15 성능: 멀리 있는 아군은 틈을 재지 않는다 (위 _move 의 맞닿음 판정과 같은 까닭 —— 틈이 TOUCH + 4 를 넘는 것이 확실하다)
 				if al != u and al.alive and al.camp == u.camp and not al.ranged and al.pos.distance_to(o.pos) * 0.7 <= al.hw + al.hd + o.hw + o.hd + 14.0 and _gap(al, o) <= TOUCH + 4.0:
 					crowd += 1
-			w *= 1.0 + 0.35 * crowd
+			if not (dive and rogue_lane and u.tgt == o):      # 12/1 후열로 가는 도적은 노리던 후열에 아군이 몰려도 바꾸지 않는다 (가다가 옆 후열로 꺾어 길이 길어졌다)
+				w *= 1.0 + 0.35 * crowd
 		if d * w < bs0:
 			bs0 = d * w
 			best0 = o
