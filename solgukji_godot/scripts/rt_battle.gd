@@ -130,7 +130,7 @@ static var compact_enabled := true
 const LAY_FULL := 150000.0
 const LAY_MIN := 0.62
 var lay := 1.0
-const SPEED := {"창병": 85.0, "도적": 150.0, "기병": 95.0, "궁병": 55.0, "책사": 50.0, "유생": 50.0, "모사": 50.0}      # 11/29 사용자 "창병 전반적으로 속도가 너무 느린데?" · "기병, 도적쪽 속도가 거의 두배 차이" —— 창병 62 → 85 (기병 95 · 도적 105 와 ±25% 안, tests/spd_probe). 같은 날 "도적이 너무 빠르네" —— 도적 105 → 90 (기병보다 느리게) · class_base 기병 · 도적 spd 배율 1.0 · 12/1 사용자 "도적은 적 후열에 좀 더 빨리 도착해야함" —— 도적 90 → 150 (후열 도착 중앙값 6.8 → 4초대, tests/spd_probe 후열 도착 · 우회 길은 _flank_lane)
+const SPEED := {"창병": 85.0, "도적": 90.0, "기병": 95.0, "궁병": 55.0, "책사": 50.0, "유생": 50.0, "모사": 50.0}      # 11/29 사용자 "창병 전반적으로 속도가 너무 느린데?" · "기병, 도적쪽 속도가 거의 두배 차이" —— 창병 62 → 85 (기병 95 · 도적 105 와 ±25% 안, tests/spd_probe). 같은 날 "도적이 너무 빠르네" —— 도적 105 → 90 (기병보다 느리게) · class_base 기병 · 도적 spd 배율 1.0 · 12/1 사용자 "도적은 적 후열에 좀 더 빨리 도착해야함" —— 도적 90 → 150 (후열 도착 중앙값 6.8 → 4초대, tests/spd_probe 후열 도착 · 우회 길은 _flank_lane) · 같은 날 사용자 "도적은 숲에 들어가는 순간에만 빨라지게" —— 도적 150 → 90 (걷는 속도는 기병 이하), 숲 띠(전장 가장자리) 안에서만 rogue_forest_mul 배 (_speed · forest_band)
 static var bow_range := 250.0      # 궁병 사거리 (점검 장면이 바꿔 볼 수 있게 static)
 static var cast_range := 250.0     # 지략 계열(책략으로 치는 유닛) 사거리 —— 이 값 하나가 실제 사거리다 (병종 배율 class_guard.range 의 책략계 0.8 은 11/26 뺐다)
 ## 11/26 사용자 "책략계 사거리 올려봐" —— 실제 176(220 × 0.8) → 250 (궁병과 같다). 실제 대전 650판(tests/imm_skill --all=1, docs/불멸_기술횟수_1126.md):
@@ -185,6 +185,33 @@ const FOREST := {"def": 0.85, "arrow": 0.8, "burn": 1.5, "move": 0.8}    # 숲 �
 const RIVER := {"hurt": 1.15, "move": 0.55}                            # 강 안의 부대: 받는 물리 × · 이동 ×
 const HILL := {"hit": 1.15, "range": 1.2, "move": 0.85}                 # 언덕 위에서 아래를 치면 × · 원거리 사거리 × · 이동 ×
 var terrain := []
+## 12/1 사용자 "도적은 숲에 들어가는 순간에만 빨라지게" —— 숲 띠 = 화면의 좌우 가장자리 숲 · 바위 띠 (Type2View.cover_ext · cover_target, 지나는 부대가 그늘에 묻힌다).
+## 판 시작 때 양 진영 진형의 바깥 끝(가운데 y 에서 가장 먼 부대 끝)을 재고, 그 바깥이 숲이다. 엔진과 화면이 이 두 함수를 같이 쓴다 (옛 지형 숲 FOREST 와는 별개 —— 그것은 꺼진 채)
+## 도적은 숲 띠 안에서 rogue_forest_mul 배로 달린다 (띠 경계에서 부드럽게). 우회 길은 숲 띠를 타는 편이 빠르면 숲으로 돈다 (_forest_way)
+static var rogue_forest_mul := 3.5      # 12/1 tests/spd_probe 로 정함 (2 · 2.5 · 3 · 3.5 —— 후열 도착 중앙값 cdsb 6.4 · 6.2 · 5.3 · 4.8초)
+static var rogue_spd := 90.0        # 도적 기본 걷는 속도 (SPEED 표의 도적 값 —— 점검에서 바꿔 보려고 따로)
+static var forest_on := true      # 끄면 숲 띠 가속 · 숲 길 없음 (비교용, tests/spd_probe --noforest)
+var forest := Vector2(0.0, INF)   # (가운데 y, 바깥 끝 —— 가운데에서 진형 바깥 끝까지)
+
+## 숲 띠 (가운데 y, 바깥 끝) —— 원소는 pos · hw 를 가진 부대 (엔진 Unit · 화면 Squad)
+static func forest_band(sqs: Array) -> Vector2:
+	if sqs.is_empty():
+		return Vector2(0.0, INF)
+	var ys := 0.0
+	for o in sqs:
+		ys += o.pos.y
+	var mid := ys / sqs.size()
+	var ext := 0.0
+	for o in sqs:
+		ext = maxf(ext, absf(o.pos.y - mid) + o.hw)
+	return Vector2(mid, ext)
+
+## 숲에 든 정도 (0~1) —— 화면 그늘(cover_target)과 같은 식
+static func forest_amt(y: float, hw: float, band: Vector2) -> float:
+	if band.y == INF:
+		return 0.0
+	return smoothstep(band.y - hw * 0.2, band.y + 25.0, absf(y - band.x))
+
 var period := 2.9         # 이번 전투의 턴 간격 (평균 등급으로 PERIOD_MUL 을 곱한다)
 var track := []               # [[시각, [x, y, 방향각, 대상 번호(-1), 맞닿음 0/1] × 유닛]]
 var _next_track := 0.0
@@ -252,6 +279,7 @@ func run(a_cards: Array, a_form: String, a_morale: float, a_equip, b_cards: Arra
 	xh += RS * lay * 0.5
 	yh += CS * lay * 0.9
 	arena = Rect2(-xh, -yh, xh * 2.0, yh * 2.0)
+	forest = forest_band(units) if forest_on else Vector2(0.0, INF)      # 12/1 숲 띠 —— 진형 자리에서 (화면 Type2View.setup 과 같은 값)
 	# 처음 행동 준비 —— 빠른 유닛이 먼저 (예전 턴 순서의 속도 정렬). 선제 특기 · 첫 턴 기병은 바로
 	for u in units:
 		var sp := eff(u, "spd") * (1 + rnd(-0.15, 0.15))
@@ -1521,7 +1549,10 @@ func _gap(a: Unit, b: Unit) -> float:
 
 
 func _speed(u: Unit) -> float:
-	return SPEED.get(u.c.tag, 55.0) * clampf(eff(u, "spd") / maxf(1.0, float(u.c.spd)), 0.5, 1.5) * _terrain_move(u) * (tac.spd_mul(u) if tac != null else 1.0)
+	var fm := 1.0
+	if u.c.tag == "도적" and forest.y != INF:      # 12/1 숲 띠 안에서만 빠르게
+		fm = lerpf(1.0, rogue_forest_mul, forest_amt(u.pos.y, u.hw, forest))
+	return (rogue_spd if u.c.tag == "도적" else float(SPEED.get(u.c.tag, 55.0))) * fm * clampf(eff(u, "spd") / maxf(1.0, float(u.c.spd)), 0.5, 1.5) * _terrain_move(u) * (tac.spd_mul(u) if tac != null else 1.0)
 
 
 # ───────── 움직임 ─────────
@@ -1911,6 +1942,10 @@ func _flank_way(u: Unit, t: Unit, foes: Array):
 	if (t.pos.x - u.pos.x) * ahead < 40.0:
 		return null
 	if rogue_lane:
+		if forest.y != INF and u.c.tag == "도적":      # 12/1 숲 길 —— 숲 띠를 타는 편이 빠르면 숲으로 돌아 들어간다
+			var fw = _forest_way(u, t, foes, ahead)
+			if fw != null:
+				return fw
 		return _flank_lane(u, t, foes, ahead)
 	var c := _centroid(foes)
 	if not _flank.has(u):
@@ -1974,6 +2009,76 @@ func _flank_lane(u: Unit, t: Unit, foes: Array, ahead: float):
 		sd = 1.0 if u.pos.distance_to(p_hi) + p_hi.distance_to(t.pos) <= u.pos.distance_to(p_lo) + p_lo.distance_to(t.pos) else -1.0
 		_flank[u] = [t, sd]
 	return p_hi if sd > 0.0 else p_lo
+
+
+## 12/1 사용자 "도적은 숲에 들어가는 순간에만 빨라지게" —— 숲 길: 가까운 숲 띠(진형 바깥 끝 + forest_depth)로 비스듬히 들어가 띠를 따라 달리다가,
+## 노리는 적 옆(남은 옆 거리 × forest_exit 앞)에서 꺾어 곧장 든다. 숲 길을 탈지 · 어느 쪽 숲인지는 노리는 적이 바뀔 때만 다시 고른다 (지그재그 억제) ——
+## 걸리는 시간 어림(숲 밖 1 · 숲 안 rogue_forest_mul 배 빠르기)이 곧장 가는 길(가로막는 적이 있으면 forest_block 배)보다 짧을 때만 숲으로
+static var forest_depth := 40.0    # 숲 띠 안으로 들어가는 깊이 (진형 바깥 끝에서)
+static var forest_slant := 0.6     # 숲으로 들어갈 때 옆 거리 대비 앞으로 가는 몫
+static var forest_exit := 0.5      # 숲에서 꺾어 드는 자리 —— 노리는 적 x 에서 남은 옆 거리 × 이만큼 앞
+static var forest_block := 1.3     # 곧장 가는 길에 가로막는 적이 있을 때 그 길의 시간 배율
+var _wood := {}                    # 도적 -> [노리는 적, 쪽 (+1 · -1 · 0 = 숲 길 안 탐)]
+func _forest_way(u: Unit, t: Unit, foes: Array, ahead: float):
+	var ylo := arena.position.y + u.hw + 4.0
+	var yhi := arena.end.y - u.hw - 4.0
+	var k: Array = _wood.get(u, [])
+	var sd := 0.0
+	if k.size() == 2 and k[0] == t:
+		sd = k[1]
+	else:
+		sd = _forest_pick(u, t, foes, ahead, ylo, yhi)
+		_wood[u] = [t, sd]
+	if sd == 0.0:
+		return null
+	var fy := clampf(forest.x + sd * (forest.y + forest_depth), ylo, yhi)
+	var ex := t.pos.x - ahead * absf(t.pos.y - fy) * forest_exit
+	if (ex - u.pos.x) * ahead < 20.0:
+		_wood[u] = [t, 0.0]      # 꺾어 들었다 —— 이 적을 노리는 동안 다시 숲으로 나가지 않는다
+		return null
+	if forest_amt(u.pos.y, u.hw, forest) < 0.9:
+		return Vector2(u.pos.x + ahead * minf(absf(fy - u.pos.y) * forest_slant, (ex - u.pos.x) * ahead), fy)
+	return Vector2(ex, fy)
+
+
+## 숲 길 고르기 —— 0 (곧장) 또는 숲 쪽 (+1 · -1)
+func _forest_pick(u: Unit, t: Unit, foes: Array, ahead: float, ylo: float, yhi: float) -> float:
+	var direct := u.pos.distance_to(t.pos) * (forest_block if _lane_blocked(u, t, foes) else 1.0)
+	var best := direct
+	var pick := 0.0
+	for sd in [1.0, -1.0]:
+		var fy := clampf(forest.x + sd * (forest.y + forest_depth), ylo, yhi)
+		var dy := absf(fy - u.pos.y)
+		var ex := t.pos.x - ahead * absf(t.pos.y - fy) * forest_exit
+		var e := Vector2(u.pos.x + ahead * dy * forest_slant, fy)
+		var run := (ex - e.x) * ahead
+		if run < 20.0:
+			continue
+		var tm := u.pos.distance_to(e) + run / maxf(1.0, rogue_forest_mul) + Vector2(ex, fy).distance_to(t.pos)
+		if tm < best:
+			best = tm
+			pick = sd
+	return pick
+
+
+## 도적과 노리는 적을 잇는 길에 걸친 적이 있나 (_flank_lane 과 같은 판정)
+func _lane_blocked(u: Unit, t: Unit, foes: Array) -> bool:
+	var to := t.pos - u.pos
+	var ln := to.length()
+	if ln < 1.0:
+		return false
+	var dir := to / ln
+	var perp := Vector2(-dir.y, dir.x)
+	for o in foes:
+		if o == t:
+			continue
+		var v: Vector2 = o.pos - u.pos
+		var s := v.dot(dir)
+		if s <= 0.0 or s >= ln:
+			continue
+		if absf(v.dot(perp)) <= _extent(o, perp) + _extent(u, perp) + 10.0:
+			return true
+	return false
 
 
 func _choose(u: Unit, foes: Array) -> Unit:

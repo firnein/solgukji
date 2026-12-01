@@ -159,14 +159,11 @@ func setup() -> void:
 		var drab := float(GRADE[_g(sq)][G_DRAB]) if grade_on else 0.0      # 11/15 낮은 단계 —— 날아가는 병사도 바랜 옷 (셰이더와 같은 빛)
 		if drab > 0.0:
 			_col[sq.key] = _col[sq.key].lerp(DRAB_COL, 0.55 * drab)
-	var ys := 0.0
-	for sq: Squad in field.order:
-		ys += sq.pos.y
-	_mid_y = ys / maxf(1.0, field.order.size())
 	# 11/22 매복 지형 —— 진형 바깥 좌우(전장 y)를 숲 · 바위 띠로. 진형 자리(시작 위치)의 바깥 끝에서부터
-	cover_ext = 0.0
-	for sq: Squad in field.order:
-		cover_ext = maxf(cover_ext, absf(sq.pos.y - _mid_y) + sq.hw)
+	# 12/1 엔진과 한 곳에서 계산 (RtBattle.forest_band —— 도적은 이 숲 띠 안에서 빠르게 달린다)
+	var band := RtBattle.forest_band(field.order)
+	_mid_y = band.x
+	cover_ext = band.y if band.y != INF else 0.0
 	var men := 0
 	for sq: Squad in field.order:
 		men += sq.soldiers.size()
@@ -206,7 +203,7 @@ const COVER_PAD := 45.0        # 삽화 맞춤에서 좌우로 더 담는 띠 (�
 func cover_target(sq: Squad) -> float:
 	if not _paint or cover_ext == INF:
 		return 0.0
-	return smoothstep(cover_ext - sq.hw * 0.2, cover_ext + 25.0, absf(sq.pos.y - _mid_y))
+	return RtBattle.forest_amt(sq.pos.y, sq.hw, Vector2(_mid_y, cover_ext))      # 12/1 엔진 숲 띠와 같은 식
 func map(p: Vector2) -> Vector2:
 	var d := p - _center - _jit
 	if _paint:

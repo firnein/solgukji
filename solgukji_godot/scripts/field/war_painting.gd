@@ -669,6 +669,7 @@ func _draw_overlay(ci: CanvasItem) -> void:
 	_draw_links(ci)
 	_draw_mythic_actions(ci)
 	_draw_reveals(ci)
+	_draw_forest_run(ci)
 	_draw_skill_fx(ci)
 	caster.draw(ci)
 	_draw_ults(ci)
@@ -1213,6 +1214,35 @@ func _draw_reveals(ci: CanvasItem) -> void:
 		var la := smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.65, 1.0, t))
 		_action_label(p + Vector2(0, -sq.hw * 0.8 * k - 16.0 - 14.0 * t), "기습!", Color("#ffd27a"), la, ci)
 
+
+
+## 12/1 숲에서 달리는 도적 —— 숲 띠(RtBattle.forest_band · cover_target)에 든 도적은 엔진에서 빠르게 달린다 (숨은 효과 아님).
+## 등장 연출의 잎 · 흙먼지를 줄여 써서, 달리는 동안 발밑에서 뒤로 날리는 잎과 먼지 몇 점을 그린다
+func _draw_forest_run(ci: CanvasItem) -> void:
+	if not v.has_method("cover_target"):
+		return
+	for sq: Squad in v.field.order:
+		if sq.tag != "도적" or not sq.alive or sq.contact or not sq.moving or sq.state == "flee" or sq.fade < 0.3:
+			continue
+		var amt: float = v.cover_target(sq)
+		if amt < 0.5 or sq.vel.length() < 20.0:
+			continue
+		var dirw: Vector2 = sq.vel.normalized()
+		var side := dirw.orthogonal()
+		var k: float = v.depth_scale(sq.pos) * _ps
+		var seed_f := float(hash(sq.key) % 97)
+		var a0 := amt * sq.fade
+		for i in 6:
+			var ph := fposmod(v.field.clock * 1.6 + i / 6.0 + seed_f * 0.13, 1.0)
+			var w: Vector2 = sq.pos - dirw * (sq.hd() + 6.0 + ph * 46.0) + side * sin(seed_f + i * 2.1) * sq.hw * 0.7
+			var q: Vector2 = v.map(w) + Vector2(0, -10.0 * k * sin(ph * PI))
+			var fade := sin(ph * PI) * a0
+			if i % 2 == 0:
+				ci.draw_circle(v.map(w), (3.0 + ph * 6.0) * k, Color(0.78, 0.69, 0.50, 0.30 * fade))
+			var leaf := Color(0.30, 0.42, 0.22, 0.85 * fade) if i % 3 != 0 else Color(0.55, 0.50, 0.30, 0.8 * fade)
+			ci.draw_set_transform(q, seed_f + i * 0.7 + ph * 6.0, Vector2(1.0, 0.5))
+			ci.draw_circle(Vector2.ZERO, 2.2 * k + 0.6, leaf)
+		ci.draw_set_transform(Vector2.ZERO)
 
 ## 점검 · 옛 그리기용 —— 묶음 배열 한 줄을 예전 사전 꼴로
 func _fig_dict(n: int) -> Dictionary:

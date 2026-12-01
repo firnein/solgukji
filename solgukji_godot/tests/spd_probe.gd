@@ -40,8 +40,12 @@ class PRt extends RtBattle:
 			if r.touch < 0.0:
 				r["path"] = float(r.get("path", 0.0)) + sp * TICK
 			if trace and u.c.tag == "도적" and not r.has("back_t") and fmod(_tm + 0.001, 0.5) < TICK:      # --trace : 판마다 도적 길 (0.5초마다)
-				print("   t%.1f %s%d pos(%.0f,%.0f) v%.0f tgt=%s(%.0f,%.0f) gap%.0f touch=%s" % [_tm, u.camp, u.slot, u.pos.x, u.pos.y, sp,
+				print("   band(%.0f,%.0f) fa%.2f t%.1f %s%d pos(%.0f,%.0f) v%.0f tgt=%s(%.0f,%.0f) gap%.0f touch=%s" % [forest.x, forest.y, forest_amt(u.pos.y, u.hw, forest), _tm, u.camp, u.slot, u.pos.x, u.pos.y, sp,
 					u.tgt.c.tag if u.tgt != null else "-", u.tgt.pos.x if u.tgt != null else 0.0, u.tgt.pos.y if u.tgt != null else 0.0, _gap(u, u.tgt) if u.tgt != null else -1.0, r.touch >= 0.0])
+			if u.c.tag == "도적" and not r.has("back_t") and sp > 5.0:      # 12/1 숲 띠 안 · 밖 걷는 속도 (후열 도착 전)
+				var fk := "fin" if forest_amt(u.pos.y, u.hw, forest) > 0.5 else "fout"
+				r[fk + "_t"] = float(r.get(fk + "_t", 0.0)) + TICK
+				r[fk + "_d"] = float(r.get(fk + "_d", 0.0)) + sp * TICK
 			if u.c.tag == "도적" and not r.has("back_t"):      # 12/1 도적 후열 도착 —— 노리는 원거리 · 책략 부대에 처음 닿은 시각 · 그 전까지 앞줄에 닿은 채 보낸 시간 · 그중 멈춰 선 시간
 				if u.tgt != null and u.tgt.alive and _ranged(u.tgt) and _gap(u, u.tgt) <= _reach(u) + 2.0:
 					r["back_t"] = _tm
@@ -81,6 +85,20 @@ func _ready() -> void:
 		RtBattle.rogue_touch = false
 	if args.has("oldlane"):      # 12/1 예전 우회 길 · 후열 표적 바꾸기 (rogue_lane 끔) —— 비교용
 		RtBattle.rogue_lane = false
+	if args.has("noforest"):      # 12/1 숲 띠 가속 · 숲 길 끔 —— 비교용
+		RtBattle.forest_on = false
+	if args.has("fmul"):      # 12/1 숲 띠 안 도적 속도 배율
+		RtBattle.rogue_forest_mul = float(args.fmul)
+	if args.has("fdepth"):
+		RtBattle.forest_depth = float(args.fdepth)
+	if args.has("rspd"):
+		RtBattle.rogue_spd = float(args.rspd)
+	if args.has("fexit"):
+		RtBattle.forest_exit = float(args.fexit)
+	if args.has("fslant"):
+		RtBattle.forest_slant = float(args.fslant)
+	if args.has("fblock"):
+		RtBattle.forest_block = float(args.fblock)
 	if args.has("noflank"):      # 11/30 도적 우회 끔 (곧장 간다) —— 비교용
 		RtBattle.probe_rogue_flank = false
 	_cards()
@@ -179,6 +197,8 @@ func _real() -> void:
 					if u.alive and not x.has("hit_t"):
 						g["live0"] = int(g.get("live0", 0)) + 1
 					if tg == "도적":
+						for fk in ["fin_t", "fin_d", "fout_t", "fout_d"]:
+							g[fk] = float(g.get(fk, 0.0)) + float(x.get(fk, 0.0))
 						if x.has("back_t"):
 							g["back_s"] = float(g.get("back_s", 0.0)) + float(x.back_t)
 							g["back_n"] = int(g.get("back_n", 0)) + 1
@@ -206,6 +226,9 @@ func _real() -> void:
 			bs.sort()
 			print("    후열 도착 평균 %.1f초 · 중앙값 %.1f초 (%d/%d 부대) · 첫 맞닿음 뒤 도착 전 앞줄 시간 %.2f초 · 그중 멈춰 선 %.2f초" % [g.get("back_s", 0.0) / maxf(1, g.get("back_n", 0)),
 				float(bs[bs.size() / 2]) if not bs.is_empty() else -1.0, g.get("back_n", 0), g.n, g.get("pre_s", 0.0) / g.n, g.get("stall_s", 0.0) / g.n])
+		if tg == "도적":
+			print("    걷는 속도 숲 안 %.0f px/초 (부대당 %.2f초) · 숲 밖 %.0f px/초 (부대당 %.2f초) —— 후열 도착 전" % [g.get("fin_d", 0.0) / maxf(0.01, g.get("fin_t", 0.0)), g.get("fin_t", 0.0) / g.n,
+				g.get("fout_d", 0.0) / maxf(0.01, g.get("fout_t", 0.0)), g.get("fout_t", 0.0) / g.n])
 		if args.has("path"):
 			print("    곧은 거리 %.0f · 맞닿기까지 걸은 길 %.0f · 첫 피해 %.1f초 (%d/%d) · 피해 없이 무너짐 %d" % [g.d0 / g.n, g.path / g.n,
 				g.get("hit_s", 0.0) / maxf(1, g.get("hit_n", 0)), g.get("hit_n", 0), g.n, g.get("die0", 0)])
