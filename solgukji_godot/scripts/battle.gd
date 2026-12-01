@@ -780,7 +780,7 @@ const MINOR := {
 	"thunder": {"n": "낙뢰", "every": 4, "mult": 1.5, "kind": "int"},
 	"cheer": {"n": "격려", "every": 3, "mult": 0.9, "mend": 0.01, "cheer": 4.0},
 	"guard": {"n": "방벽", "every": 3, "mult": 1.0, "self": {"stat": "def", "amt": 0.1, "dur": 2}},
-	"lance": {"n": "창기 돌격", "every": 4, "mult": 1.6, "kind": "phys", "morale": 3.0},
+	"lance": {"n": "창기 돌격", "every": 4, "mult": 1.2, "kind": "phys", "morale": 3.0},
 	"ambush": {"n": "암습", "every": 3, "mult": 1.4, "kind": "phys", "back": true},
 	"dagger": {"n": "단도 던지기", "every": 3, "mult": 0.8, "kind": "phys", "back": true, "st": ["bleed", 0.04, 2]},
 	"thrust": {"n": "찌르기", "every": 3, "mult": 1.3, "kind": "phys", "foe": {"stat": "def", "amt": -0.05, "dur": 2}},
@@ -794,12 +794,12 @@ const MINOR := {
 ## 11/5 사용자: 격려가 69명에게 몰렸다 —— 인물마다 연의 일화로 나눈다 (MINOR_PERSON 이 축 · 병종보다 먼저)
 const MINOR_STORY := {
 	"vanguard": {"n": "선봉 돌파", "every": 3, "mult": 1.4, "kind": "phys", "morale": 3.0},
-	"duel": {"n": "일기토", "every": 4, "mult": 1.5, "kind": "phys", "self": {"stat": "atk", "amt": 0.08, "dur": 2}},           # 사수관 · 백마 · 반하의 일기토
-	"lone_ride": {"n": "단기 돌파", "every": 3, "mult": 1.3, "kind": "phys", "back": true, "self": {"stat": "spd", "amt": 0.1, "dur": 2}},   # 장판파
-	"xiliang": {"n": "서량 철기", "every": 3, "mult": 1.3, "kind": "phys", "foe": {"stat": "spd", "amt": -0.1, "dur": 2}},
-	"white_horse": {"n": "백마의종", "every": 3, "mult": 1.0, "kind": "phys", "back": true, "extra": 0.5},
-	"cleave": {"n": "방천화극", "every": 4, "mult": 1.3, "kind": "phys", "extra": 0.3},
-	"conquer": {"n": "소패왕의 돌격", "every": 3, "mult": 1.4, "kind": "phys", "morale": 4.0},
+	"duel": {"n": "일기토", "every": 4, "mult": 1.2, "kind": "phys", "self": {"stat": "atk", "amt": 0.08, "dur": 2}},           # 사수관 · 백마 · 반하의 일기토
+	"lone_ride": {"n": "단기 돌파", "every": 3, "mult": 1.2, "kind": "phys", "back": true, "self": {"stat": "spd", "amt": 0.1, "dur": 2}},   # 장판파
+	"xiliang": {"n": "서량 철기", "every": 3, "mult": 1.1, "kind": "phys", "foe": {"stat": "spd", "amt": -0.1, "dur": 2}},
+	"white_horse": {"n": "백마의종", "every": 3, "mult": 0.9, "kind": "phys", "back": true, "extra": 0.4},
+	"cleave": {"n": "방천화극", "every": 4, "mult": 1.0, "kind": "phys", "extra": 0.2},
+	"conquer": {"n": "소패왕의 돌격", "every": 3, "mult": 1.2, "kind": "phys", "morale": 4.0},
 	"tiger": {"n": "사호", "every": 3, "mult": 1.5, "kind": "phys", "back": true},                  # 범을 쏘아 잡은 손권
 	"raid": {"n": "강상 기습", "every": 3, "mult": 1.4, "kind": "phys", "back": true, "morale": 2.0},   # 수적 · 설중분전 · 백의도강
 	"plunder": {"n": "약탈", "every": 3, "mult": 1.2, "kind": "phys", "morale": 4.0, "foe": {"stat": "atk", "amt": -0.05, "dur": 2}},
@@ -820,7 +820,7 @@ const MINOR_STORY := {
 	# 11/5 2차 —— 위압 · 방벽 · 유언비어 묶음도 나눈다
 	"rescue": {"n": "주군 호위", "every": 3, "mult": 1.1, "kind": "phys", "mend": 0.01, "cheer": 3.0},                       # 몸에 상처 열두 곳 —— 손권을 구한 주태 · 능통
 	"sword_dance": {"n": "검무", "every": 3, "mult": 1.2, "kind": "phys", "extra": 0.4},                                     # 칼 찬 시녀를 거느린 손상향
-	"hefei": {"n": "합비 돌격", "every": 4, "mult": 1.6, "kind": "phys", "back": true, "morale": 5.0},                       # 팔백 기로 십만을 친 장료
+	"hefei": {"n": "합비 돌격", "every": 4, "mult": 1.4, "kind": "phys", "back": true, "morale": 5.0},                       # 팔백 기로 십만을 친 장료
 	"divine_bow": {"n": "신궁", "every": 3, "mult": 1.6, "kind": "phys", "back": true},                                      # 태사자의 활
 	"forced_march": {"n": "질풍 급습", "every": 3, "mult": 1.3, "kind": "phys", "self": {"stat": "spd", "amt": 0.12, "dur": 2}},   # 사흘에 오백 리, 엿새에 천 리
 	"hold_fort": {"n": "농성", "every": 3, "mult": 0.9, "self": {"stat": "def", "amt": 0.15, "dur": 2}},                     # 진창의 학소 · 번성의 조인 · 업성의 심배
@@ -872,7 +872,7 @@ const MINOR_TAG := {"창병": "thrust", "기병": "lance", "궁병": "volley", "
 static var minor_act_enabled := true
 const MINOR_ACT := {
 	"창병": {"act": "push", "every": 3, "px": 45.0, "delay": 0.45},
-	"기병": {"act": "through", "every": 4, "n": 2, "mult": 0.55},
+	"기병": {"act": "through", "every": 4, "n": 2, "mult": 0.45},
 	"궁병": {"act": "rain", "every": 3, "n": 3, "mult": 0.45},
 	"도적": {"act": "steal", "every": 2, "gauge": 7.0},
 	"책사": {"act": "zone", "every": 4, "r": 70.0, "sec": 4.0},
@@ -1002,6 +1002,15 @@ static func minor_every(k: String) -> int:
 
 
 ## 병종 잔기술이 하는 일 한 줄 (화면 설명용)
+## 12/1 이 카드 잔기술이 실제로 받는 위력 배율 —— 실시간 엔진에서 발동 조건이 있는 잔기술(minor_trig.gd STORY · CLASS)은 RtBattle.minor_trig_amp 배
+static func minor_amp_of(k: String) -> float:
+	if not RtBattle.minor_trig:
+		return 1.0
+	var mt = load("res://scripts/minor_trig.gd")
+	var tr: Array = mt.STORY.get(minor_kind(k), mt.CLASS.get(DB.C[k].tag, ["every"]))      # minor_trig.gate 와 같은 길 —— "every" 는 평타 N 번마다 (배율 없음)
+	return 1.0 if str(tr[0]) == "every" else RtBattle.minor_trig_amp
+
+
 static func minor_act_text(k: String) -> String:
 	var c: Dictionary = DB.C[k]
 	if not minor_act_enabled or not MINOR_ACT.has(c.tag):
@@ -1009,18 +1018,19 @@ static func minor_act_text(k: String) -> String:
 	var a: Dictionary = MINOR_ACT[c.tag]
 	var mk := minor_kind(k)
 	var x := float(MINOR_ACT_X.get(mk, 1.0))
+	var xa := x * minor_amp_of(k)      # 12/1 실제 수(부대 수 · 게이지 · 사기 · 회복)는 조건 잡기술 위력 배율까지 곱해 나간다 (_do_minor 의 amp) —— 설명도 그 값으로
 	var m: Dictionary = minor_def(mk)
 	match str(a.act):
 		"push": return "맞은 적을 밀쳐 내 멈칫하게%s" % (" (더 멀리)" if x > 1.0 else "")
-		"through": return "뒤에 선 적 %d부대까지 뚫고 친다" % roundi(float(a.n) * x)
-		"rain": return "둘레 적 %d부대에도 화살" % roundi(float(a.n) * x)
-		"steal": return "맞은 적 고유기 게이지 −%d" % roundi(float(a.gauge) * x)
+		"through": return "뒤에 선 적 %d부대까지 뚫고 친다" % roundi(float(a.n) * xa)
+		"rain": return "둘레 적 %d부대에도 화살" % roundi(float(a.n) * xa)
+		"steal": return "맞은 적 고유기 게이지 −%d" % roundi(float(a.gauge) * xa)
 		"zone":
 			var st: Array = m.get("st", ["burn"])
 			var k2 := str(st[0]) if str(st[0]) in ["burn", "plague", "bleed"] else "burn"
 			return "%d초 동안 땅에 남아 들어선 적에게 %s" % [roundi(float(a.sec)), DB.D.STATUS[k2].n]
-		"rout": return "적 사기 −%d%s" % [roundi(float(a.morale) * x), "" if m.has("st") else " · 혼란"]
-		"rally": return "가장 지친 아군 %d부대 병력 +%s%% · 사기 +%d" % [int(a.n), str(snappedf(maxf(float(a.mend), float(m.get("mend", 0.0))) * x * 100.0, 0.1)), roundi(maxf(float(a.cheer), float(m.get("cheer", 0.0))) * x)]
+		"rout": return "적 사기 −%d%s" % [roundi(float(a.morale) * xa), "" if m.has("st") else " · 혼란"]
+		"rally": return "가장 지친 아군 %d부대 병력 +%s%% · 사기 +%d" % [int(a.n), str(snappedf(maxf(float(a.mend), float(m.get("mend", 0.0))) * xa * 100.0, 0.1)), roundi(maxf(float(a.cheer), float(m.get("cheer", 0.0))) * xa)]
 		"burst": return "둘레 적에게 폭발%s" % (" (넓게)" if x > 1.0 else "")
 	return ""
 

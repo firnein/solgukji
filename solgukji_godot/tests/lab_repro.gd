@@ -121,6 +121,13 @@ func _ready() -> void:
 		for e in head:
 			spb.erase(e)
 		spb = head + spb
+	if args.has("ctl"):      # 12/1 대조 덱 —— B 기병 넷을 같은 등급 근접 다른 병종으로 (같은 자리 · 진형 · 장비) : '기병이어서 생기는 차'
+		var ctl := [["관우", 7, "창병"], ["위연", 7, "도적"], ["허저", 7, "창병"], ["능통", 6, "도적"]]
+		var ci := 0
+		for i in spb.size():
+			if spb[i][2] == "기병" and ci < ctl.size():
+				spb[i] = ctl[ci]
+				ci += 1
 	var da := _ids(spa)
 	var db := _ids(spb)
 	if da.is_empty() or db.is_empty():
