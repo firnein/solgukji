@@ -353,14 +353,14 @@ func _put(cp: String, e: Dictionary, cur: Dictionary) -> void:
 	match str(e.k):
 		"morale":
 			for u in _side(cp, e.get("who")):
-				u.morale = clampf(u.morale + v, 0.0, 200.0)
+				u.morale = clampf(u.morale + v, 0.0, Battle.MORALE_MAX)
 		"foe_morale":
 			for u in _side(_foe(cp), null):
 				if v < 0.0:
 					b.morale_loss(u, -v, null, false)      # 11/28 사기 일원화 —— 받는 사기 피해 − 를 거친다 (군략 단계 —— 상한 밖)
-					u.morale = clampf(u.morale, 0.0, 200.0)
+					u.morale = clampf(u.morale, 0.0, Battle.MORALE_MAX)
 				else:
-					u.morale = clampf(u.morale + v, 0.0, 200.0)
+					u.morale = clampf(u.morale + v, 0.0, Battle.MORALE_MAX)
 		"heal":
 			for u in _side(cp, e.get("who")):
 				u.troops = minf(u.max, u.troops + u.max * v)
@@ -613,7 +613,7 @@ func on_fall(u) -> void:
 		if _live(e):
 			for o in b.units:
 				if o.alive and o.camp == k.camp:
-					o.morale = minf(200.0, o.morale + float(e.v))
+					o.morale = minf(Battle.MORALE_MAX, o.morale + float(e.v))
 
 
 ## 결과에 싣는 것 —— 단계마다 양쪽 카드 · 상성, 진영별 군량(약탈)

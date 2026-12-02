@@ -623,7 +623,7 @@ func _auras() -> void:
 				_stat("sig_roar", hit.size())
 		if v(u, "cheer_aura") > 0.0:
 			for o in _near(u, al):
-				var g := minf(200.0 - o.morale, v(u, "cheer_aura"))
+				var g := minf(Battle.MORALE_MAX - o.morale, v(u, "cheer_aura"))
 				if g > 0.0:
 					o.morale += g
 					u.hmo += g
@@ -1042,7 +1042,7 @@ func _sage_auras(u, al: Array, fo: Array) -> void:
 		if n > 0:
 			var up := 0
 			for o in _near(u, al, R_AURA * 1.5):
-				var g := minf(200.0 - o.morale, v(u, "cult") * n)
+				var g := minf(Battle.MORALE_MAX - o.morale, v(u, "cult") * n)
 				if g > 0.0:
 					o.morale += g
 					u.hmo += g
@@ -1329,7 +1329,7 @@ func _scholar_aura(u, al: Array, fo: Array) -> void:
 			if o.morale < SONG_LOW and (low == null or o.morale < low.morale):
 				low = o
 		if low != null:
-			var g := minf(200.0 - low.morale, v(u, "song"))
+			var g := minf(Battle.MORALE_MAX - low.morale, v(u, "song"))
 			if g > 0.0:
 				low.morale += g
 				u.hmo += g
@@ -1657,7 +1657,7 @@ func _special_tick() -> void:
 		u.sg["ftg_t"] = tm + RESCUE_HOLD
 		hurt.sg["sp_dr"] = v(u, "rescue")
 		hurt.sg["sp_dr_t"] = tm + RESCUE_HOLD
-		var g := minf(200.0 - hurt.morale, RESCUE_MORALE)
+		var g := minf(Battle.MORALE_MAX - hurt.morale, RESCUE_MORALE)
 		if g > 0.0:
 			hurt.morale += g
 			u.hmo += g

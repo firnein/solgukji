@@ -2371,7 +2371,7 @@ func win_prob() -> float:
 	var sB := 0.0
 	for sq in field.order:
 		if sq.alive:
-			var s: float = sq.troops * (0.6 + 0.4 * clampf(sq.morale, 0.0, 200.0) / 100.0)
+			var s: float = sq.troops * (0.6 + 0.4 * clampf(sq.morale, 0.0, Battle.MORALE_MAX) / 100.0)
 			if sq.camp == "A": sA += s
 			else: sB += s
 	if sA + sB <= 0.0:
@@ -5250,7 +5250,7 @@ class Hud extends Control:
 		var hp_fill := -1.0
 		var hp_max := 0.0
 		var hp_grid: Array = []
-		var mo := -1                  # 사기 칸 (0~40 = 0~200, 5 단위). -1 이면 막대 없음
+		var mo := -1                  # 사기 칸 (0~30 = 0~150(Battle.MORALE_MAX), 5 단위). -1 이면 막대 없음
 		var camp := "A"
 		var selected := false
 		var contributing := false
@@ -5279,7 +5279,7 @@ class Hud extends Control:
 				var m := mo * 5.0
 				draw_rect(Rect2(bar.position, Vector2(bw * clampf(m / 100.0, 0.0, 1.0), 2.0)), Color("#d27865") if m < 30.0 else BattleView.Hud.PAINT_MORALE)
 				if m > 100.0:
-					draw_rect(Rect2(bar.position, Vector2(bw * clampf((m - 100.0) / 100.0, 0.0, 1.0), 2.0)), BattleView.Hud.MORALE_OVER_COL)
+					draw_rect(Rect2(bar.position, Vector2(bw * clampf((m - 100.0) / (Battle.MORALE_MAX - 100.0), 0.0, 1.0), 2.0)), BattleView.Hud.MORALE_OVER_COL)
 			# 11/22 상태 기호는 BadgeRow 가 따로 그린다 —— 메달 층 위 딱지 층이라 이웃 메달에 가려지지 않는다
 
 	## 11/22 메달 아래 상태 딱지 줄 (최대 넷, 넘치면 「+N」) —— 버프 초록 · 디버프 빨강 테두리. 메달과 같은 자리에 두고 바뀔 때만 다시 그린다
@@ -6010,7 +6010,7 @@ class Hud extends Control:
 				var fill := -1.0
 				if sq.alive:
 					fill = roundf(troop_ratio(sq.troops, sq.max) * PAINT_HP_WIDTH * S) / S
-					mo = clampi(roundi(sq.morale / 5.0), 0, 40)
+					mo = clampi(roundi(sq.morale / 5.0), 0, roundi(Battle.MORALE_MAX / 5.0))
 				var grid_key := Vector2(sq.max, S)
 				if not _hp_grid_cache.has(grid_key):
 					_hp_grid_cache[grid_key] = troop_grid(sq.max, S)
@@ -6200,7 +6200,7 @@ class Hud extends Control:
 			var shB := 0
 			for sq in view.field.order:
 				if sq.alive:
-					var mq: float = clampf(sq.morale, 0.0, ARMY_MORALE_MAX) * sq.troops      # 11/19 사용자: 전군 사기 상한 100 → 200
+					var mq: float = clampf(sq.morale, 0.0, ARMY_MORALE_MAX) * sq.troops      # 11/19 사용자: 전군 사기 상한 100 → 200 · 12/2 → 150
 					var sh := 1 if sq.morale < SHAKY_MORALE else 0
 					if sq.camp == "A":
 						tA += sq.troops
@@ -6224,7 +6224,7 @@ class Hud extends Control:
 			_text(fb, Vector2(bx, 22), "%d%%" % (100 - roundi(ratio * 100.0)), HORIZONTAL_ALIGNMENT_RIGHT, bw - 4, 10, Color.WHITE)
 			_text(fb, Vector2(bx - 98, 23), "아군 " + Battle.num(tA), HORIZONTAL_ALIGNMENT_RIGHT, 92, 13, Color("#a9c8f0"))
 			_text(fb, Vector2(bx + bw + 6, 23), Battle.num(tB) + " 적", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f0aaa2"))
-			# 진영 사기 = 살아 있는 부대 사기(0~200 으로 자름)의 병력 가중 평균. 가운데 시계 양옆에 한 줄씩
+			# 진영 사기 = 살아 있는 부대 사기(0~150 으로 자름)의 병력 가중 평균. 가운데 시계 양옆에 한 줄씩
 			var gh := 14.0
 			var gy := 27.0
 			var gw := maxf(40.0, bw * 0.5 - 34.0)
@@ -6810,8 +6810,8 @@ class Hud extends Control:
 	## 진영 사기 게이지 —— r 안에 m(0~100)만큼 채운다. from_left 면 왼쪽에서 오른쪽으로(아군), 아니면 오른쪽에서(적).
 	## 색: 60↑ 옥색 → 45 황색 → 30 주황 → 30 미만 적색. 30 자리에 가는 눈금. 위험(평균 35 미만이거나 동요 부대 3 이상)이면 테두리 · 빛이 깜빡인다.
 	## 숫자 "N" 은 안쪽 바깥 끝에(머리말 「사기」 는 게이지 밖 · 11/20), 동요 부대가 있으면 "동요 N" 이 반대쪽 끝에
-	## 11/19 사용자: 전군 사기 상한은 200. 막대는 100 까지 한 칸을 채우고, 100 을 넘는 몫은 같은 칸 위에 다른 색(금색)으로 덧채운다. 글은 "사기 100 (+20)"
-	const ARMY_MORALE_MAX := 200.0
+	## 11/19 사용자: 전군 사기 상한은 200 (12/2 → 150, Battle.MORALE_MAX). 막대는 100 까지 한 칸을 채우고, 100 을 넘는 몫은 같은 칸 위에 다른 색(금색)으로 덧채운다. 글은 "사기 100 (+20)"
+	const ARMY_MORALE_MAX := Battle.MORALE_MAX
 	const MORALE_OVER_COL := Color("#ffd76e")
 	var _sagi_w := -1.0      # 「사기」 머리말 폭 (한 번만 잰다)
 
@@ -7142,8 +7142,8 @@ class MiniCard extends Control:
 		if shapes:
 			draw_rect(Rect2(bx, y + 3.0, bw2, 2), DB.PAL.ink)
 			draw_rect(Rect2(bx, y + 3.0, bw2 * clampf(sq.morale / 100.0, 0, 1), 2), mc)
-			if sq.morale > 100.0:      # 11/19 100 을 넘는 몫은 금색으로 덧채운다 (상한 200)
-				draw_rect(Rect2(bx, y + 3.0, bw2 * clampf((sq.morale - 100.0) / 100.0, 0, 1), 2), BattleView.Hud.MORALE_OVER_COL)
+			if sq.morale > 100.0:      # 11/19 100 을 넘는 몫은 금색으로 덧채운다 (상한 Battle.MORALE_MAX)
+				draw_rect(Rect2(bx, y + 3.0, bw2 * clampf((sq.morale - 100.0) / (Battle.MORALE_MAX - 100.0), 0, 1), 2), BattleView.Hud.MORALE_OVER_COL)
 		# 고유기 —— 금색 · 끝에 남은 횟수 구슬 (6급 이상 · 기인만. 횟수가 다 떨어지면 회색)
 		y += pitch
 		if DB.has_ult(sq.cid):
