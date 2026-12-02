@@ -171,6 +171,14 @@ func _bgm_path(n: String) -> String:
 	return path if ResourceLoader.exists(path) else ""
 
 
+## 12/2 전투 막판 긴장 —— 배경 음악을 조금 빠르게 (k 0~1 → 재생 속도 1.0~1.06). 0 이면 제 빠르기
+func tension(k: float) -> void:
+	if not ENABLED or _bgm_a == null:
+		return
+	for p in [_bgm_a, _bgm_b]:
+		p.pitch_scale = 1.0 + 0.06 * clampf(k, 0.0, 1.0)
+
+
 func _play_bgm(n: String, path: String, loop: bool) -> void:
 	_bgm_name = n
 	var old := _bgm_a if _bgm_a.playing else _bgm_b

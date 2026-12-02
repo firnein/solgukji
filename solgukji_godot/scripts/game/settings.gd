@@ -25,7 +25,7 @@ static var bgm_vol := 0.5      # 배경 음악 크기
 static var dots := false      # 전장 표현 —— 3D(삼국지13식, 11/1 사용자: 기본으로 되돌림) / 점묘(블라인드삼국식 2D)
 static var sumuk := false      # 전장 화풍 —— 수묵(삼국지11 시안) 후처리 (10/31)
 static var type2 := true       # 전장 표현 '타입2' —— 삼국지11 식 지도판 · 병사 인형 (11/3, scripts/field/type2_view.gd). 11/6 사용자: 기본 전투 화면 (3D · 수묵은 설정에 남긴다)
-static var dmg_numbers := 2    # 피해 숫자 —— 0 큰 것만(기술 · 고유기 · 치명타) · 1 모아서 · 2 모두 (11/6 #16) · 11/29 사용자 "기본값은 모두로" —— 저장 키를 dmg_numbers2 로 바꿔 예전 저장값(모아서)도 한 번 모두로
+static var dmg_numbers := 1    # 피해 숫자 —— 0 큰 것만(기술 · 고유기 · 치명타) · 1 모아서 · 2 모두 (11/6 #16) · 11/29 "기본값은 모두로" → 12/2 사용자 "모아서로" (전장이 숫자에 묻혔다) —— 저장 키를 dmg_numbers3 로 바꿔 예전 저장값(모두)도 한 번 모아서로
 static var ult_fx := 1         # 11/22 고유기 연출 —— 0 모두 크게 · 1 중요한 것만 크게(첫 고유기 · 인연 합동 · 적 신화 · 적을 무너뜨린 한 방) · 2 간단히 (슬로모션 · 컷인 없음)
 static var cam_fx := 1         # 전투 카메라 연출 —— 0 끔 · 1 적게(아군 고유기 · 적 신화 고유기 · 장수 격파) · 2 보통(첫 격돌 · 모든 고유기). 11/6 사용자
 static var zoom_cam := true   # 전투 화면 확대 · 따라가는 카메라 —— 켜면 빈 여백을 줄여 전장을 키우고 살아 있는 부대 범위에 맞춰 천천히 당긴다 (끄면 예전 고정 화면). 사용자 "유닛이 작아 답답하다"
@@ -60,7 +60,7 @@ static func load_cfg() -> void:
 		perf_hud = bool(cf.get_value("gfx", "perf_hud", false))
 		cam_fx = int(cf.get_value("gfx", "cam_fx", 1))
 		zoom_cam = bool(cf.get_value("gfx", "zoom_cam", true))
-		dmg_numbers = int(cf.get_value("gfx", "dmg_numbers2", 2))
+		dmg_numbers = int(cf.get_value("gfx", "dmg_numbers3", 1))
 		ult_fx = int(cf.get_value("gfx", "ult_fx", 1))
 		if not SHOW_3D:      # 저장된 설정에 3D · 수묵이 켜져 있던 사용자도 타입2 로 (다음 저장 때 파일도 바뀐다)
 			type2 = true
@@ -99,7 +99,7 @@ static func save_cfg() -> void:
 	cf.set_value("gfx", "perf_hud", perf_hud)
 	cf.set_value("gfx", "cam_fx", cam_fx)
 	cf.set_value("gfx", "zoom_cam", zoom_cam)
-	cf.set_value("gfx", "dmg_numbers2", dmg_numbers)
+	cf.set_value("gfx", "dmg_numbers3", dmg_numbers)
 	cf.set_value("gfx", "ult_fx", ult_fx)
 	cf.set_value("gfx", "dots_v2", dots)
 	cf.save(PATH)

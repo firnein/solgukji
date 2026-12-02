@@ -182,6 +182,8 @@ var warn_name := ""         # 경고 띠에 쓰는 적 장수 · 고유기 이�
 var _press := []            # 꾹 누르기 [화면 위치, 누른 시각 ms] —— 가만히 LONG_PRESS 초 누르면 — 2D 전장은 그 메달의 전투장수창(unit_requested), 3D 는 그 부대를 따라간다
 const LONG_PRESS := Press.LONG_PRESS      # 11/20 조작: 꾹 누름 시간은 Press 한 벌 (0.45)
 # 11/4 연출 점검 —— 리듬
+const OPEN_HOLD := 0.8      # 12/2 개전 대치 —— 양군이 줄지어 선 채 이만큼(실제 초) 멈췄다가 「돌격!」 (화면만, 엔진 그대로)
+var _hold_t := 0.0
 const MARCH_SPD := 1.0      # 맞닿기 전(다가오기만 하는 개전 구간) 배속 —— 11/4 저녁 사용자: 1배속인데 배속 돌린 듯 어색하다 → 1.0 (끔)
 const LEAD_ON := 0.58       # 병력 비율이 이만큼 넘으면 '우세'
 const LEAD_OFF := 0.5
@@ -190,6 +192,18 @@ var _duels := {}            # 일기토를 띄운 장수 짝 (11/5)
 var _duel_cd := 0.0
 var _lead := 0              # 1 아군 우세 · -1 적 우세 · 0 미정
 var _turns_n := 0           # '전세 역전' 띄운 횟수 (한 판 둘까지)
+const SHOWDOWN_LEFT := 2      # 12/2 최후의 대결 —— 양쪽 다 이만큼 이하 남았거나
+const SHOWDOWN_CLOSE := 0.12  # 승률이 50% 에서 이만큼 안이고 남은 병력 합이 처음의 SHOWDOWN_TROOPS 아래면
+const SHOWDOWN_TROOPS := 0.4
+var _showdown := false
+var _sd_beat := 0.0
+var _sd_k := 0.0              # 긴장 세기 0~1 (승률이 50% 에 가까울수록)
+var _tot0 := 0.0              # 처음 병력 합
+var _by := {}                 # 12/2 격파 기록 —— 부대 키 → 마지막으로 때린 부대 키 (화면 기록, 엔진 사건의 a)
+var wp_hist := []             # 12/2 승률 흐름 [전투 초, 아군 승률]
+var _wp_t := -1.0
+const CRUSH := 0.75         # 12/2 병력 비율이 이만큼이면 '압도' (진영마다 한 판 한 번)
+var _crush := {}
 var _kill_cd := 0.0         # 격파 카메라 당김 간격
 var _tac := ""              # 내 작전 (Run.TACS 키) —— 개전 한 줄
 const TAC_LINE := {"균형": "작전 『균형』 —— 상대를 보고 돌격 · 방진을 고른다",
@@ -1410,8 +1424,18 @@ func _begin() -> void:
 	_yeon_turn.clear()
 	_yeon_last.clear()
 	_met = false
+	_hold_t = OPEN_HOLD
+	_showdown = false
+	_sd_beat = 0.0
+	_sd_k = 0.0
+	_tot0 = 0.0
+	_by.clear()
+	wp_hist.clear()
+	_wp_t = -1.0
+	Sfx.tension(0.0)
 	_lead = 0
 	_turns_n = 0
+	_crush.clear()
 	_kill_cd = 0.0
 	live_e = res.ev[0]
 	live_i = 0
@@ -1694,6 +1718,12 @@ func _process_inner(dt: float) -> void:
 	_ace_cd -= dt
 	_kill_cd -= dt
 	_spot_step(dt)
+	if _showdown and not finished and speed > 0:
+		_sd_beat -= dt
+		if _sd_beat <= 0.0:
+			_sd_beat = lerpf(1.6, 1.0, _sd_k)      # 가까울수록 북이 빨라진다 (북 소리는 1초 간격이 한도)
+			Sfx.play("drums", -3.0 + 3.0 * _sd_k, 0.0)
+			hud.beat()
 	if is_instance_valid(_tac_box):      # 11/16 군략 단계 공개 카드는 HUD 밖 위층이라 고유기 컷인 초상을 덮었다 —— 컷인 동안은 숨긴다
 		_tac_box.visible = hud == null or hud.cut == null
 	var spd := speed * (SLOW if slow_t > 0 else 1.0)
@@ -1707,6 +1737,16 @@ func _process_inner(dt: float) -> void:
 			_first_clash()
 		elif clock > 0.3 and speed > 0:
 			spd *= MARCH_SPD
+	if _hold_t > 0.0 and not _met and speed > 0:
+		if clock < ff_until or finished:
+			_hold_t = 0.0
+		else:
+			_hold_t -= dt
+			spd = 0.0
+			if _hold_t <= 0.0:
+				hud.announce("돌격!", Color("#ffd28a"))
+				Sfx.play("horn", 2.0)
+				field.shake = maxf(field.shake, 0.6)
 	if clock < ff_until:
 		spd = FF_SPD      # 관전 빨리 감기 —— 느린 화면 · 멈칫도 건너뛴다
 	field.time_scale = spd
@@ -1797,6 +1837,12 @@ func _lead_step() -> void:
 	if tA + tB <= 0.0:
 		return
 	var r := tA / (tA + tB)
+	_tot0 = maxf(_tot0, tA + tB)
+	_showdown_step(tA, tB)
+	var cs := 1 if r >= CRUSH else (-1 if r <= 1.0 - CRUSH else 0)
+	if cs != 0 and not _crush.has(cs) and _met and hud.cut == null:      # 12/2 사용자: 흥미진진하게 —— 한쪽이 크게 앞서는 순간도 알린다
+		_crush[cs] = true
+		hud.announce("아군 압도!" if cs == 1 else "적군 압도…", Color("#ffd257") if cs == 1 else Color("#ff7a66"))
 	var now := 1 if r >= LEAD_ON else (-1 if r <= 1.0 - LEAD_ON else 0)
 	if now == 0 or now == _lead:
 		return
@@ -2319,6 +2365,55 @@ func _duel_step() -> void:
 		return
 
 
+## 12/2 아군 승률 —— 남은 병력 × 사기로 센 힘의 비 (화면 표시용 어림, 엔진과 무관)
+func win_prob() -> float:
+	var sA := 0.0
+	var sB := 0.0
+	for sq in field.order:
+		if sq.alive:
+			var s: float = sq.troops * (0.6 + 0.4 * clampf(sq.morale, 0.0, 200.0) / 100.0)
+			if sq.camp == "A": sA += s
+			else: sB += s
+	if sA + sB <= 0.0:
+		return 0.5
+	var a := pow(sA, 1.5)
+	var b := pow(sB, 1.5)
+	return a / (a + b)
+
+
+func _wp_sample(force := false) -> void:
+	if not force and clock - _wp_t < 0.5:
+		return
+	_wp_t = clock
+	var p := win_prob()
+	if force and res != null and not res.draw:
+		p = 1.0 if res.win else 0.0      # 끝은 결과대로
+	wp_hist.append([clock, p])
+
+
+## 12/2 최후의 대결 —— 막판에 가장자리가 어두워지며 북소리가 뛰고 음악이 조금 빨라진다 (화면 · 소리만)
+func _showdown_step(tA: float, tB: float) -> void:
+	_wp_sample()
+	if finished or not _met or clock < 6.0 or _tot0 <= 0.0:
+		return
+	var nA := 0
+	var nB := 0
+	for sq in field.order:
+		if sq.alive:
+			if sq.camp == "A": nA += 1
+			else: nB += 1
+	var p := win_prob()
+	var few := nA <= SHOWDOWN_LEFT and nB <= SHOWDOWN_LEFT and nA > 0 and nB > 0
+	var close := absf(p - 0.5) < SHOWDOWN_CLOSE and (tA + tB) < _tot0 * SHOWDOWN_TROOPS
+	if not _showdown and (few or close):
+		_showdown = true
+		_sd_beat = 0.3
+		hud.announce("최후의 대결!", Color("#ffb070"))
+	if _showdown:
+		_sd_k = clampf(1.0 - absf(p - 0.5) / 0.35, 0.0, 1.0)
+		Sfx.tension(_sd_k)
+
+
 func spotlight(sq: Squad, dur: float) -> void:
 	spot_sq = sq
 	spot_len = dur
@@ -2705,6 +2800,8 @@ func _apply(i: int, quiet := false) -> void:
 	if not (painting and e.has("kin_by")):
 		_damage_number(i, e, f)
 	var gq: Dictionary = group_of[i]
+	if (e.get("fx", "") == "phys" or e.get("fx", "") == "int") and f != "" and str(e.get("a", "")) != "":
+		_by[f] = str(e.a)
 	_sound(e, bool(gq.get("lite", false)))
 	# 무쌍 —— 기술 · 고유기 타격은 병력을 바로 깎고 쓰러질 병사들을 한꺼번에 날린다
 	if painting and type2 != null and type2.painting != null:
@@ -2867,6 +2964,7 @@ func _sound(e: Dictionary, lite := false) -> void:
 
 
 func _exit_tree() -> void:
+	Sfx.tension(0.0)
 	if _sim_thread != null:      # 계산 중에 화면이 닫혔다 —— 스레드를 거둔다
 		_sim_thread.wait_to_finish()
 		_sim_thread = null
@@ -2890,6 +2988,9 @@ func _damage_number(i: int, e: Dictionary, f: String) -> void:
 			var big: bool = gq.skill != "" or gq.ult != null or (field.squads.has(gq.who) and field.squads[gq.who].tier >= 7)
 			if Settings.dmg_numbers == 0 and not big and not e.get("crit", false):      # 11/6 #16 C등급(평타)은 '큰 것만' 에서 숨긴다
 				return
+			var fq: Squad = field.squads.get(f)
+			if gq.ult == null and fq != null and fq.max > 0 and n >= fq.max * 0.1:      # 12/2 한 방에 병력 10% 이상 —— 짧게 멈칫
+				impact(0.06, 0.5)
 			hud.damage(f, n, k, e.get("crit", false) and big, Settings.dmg_numbers == 2, gq.ult != null)     # 불타는(화공) · 잠긴(수공) 적을 더 세게 친 타격 · 11/25 고유기 타격은 늘 숫자
 		"heal":
 			hud.damage(f, n, "heal", false)
@@ -2954,6 +3055,18 @@ func _do_rout(u: int, lite := false) -> void:
 	_snap(u)
 	var sq: Squad = field.squads.get(key)
 	hud.float_text(key, "궤멸" if sq and sq.troops <= 0 else "패주!", Color("#ff6b57"), 16)
+	if sq and not finished:
+		hud.feed_add(str(_by.get(key, "")), key)
+	# 12/2 결정적 순간 —— 장수(희귀 이상)가 무너지면 아군 · 적 모두 잠깐 느려지며 그 자리를 비춘다 (화면만)
+	if sq and not finished and not lite and sq.tier >= 4 and speed > 0 and hud.cut == null:
+		slow_t = maxf(slow_t, 0.45)
+		if spot_t <= 0.0:
+			spotlight(sq, 0.9)
+		if sq.tier >= 5 and (hud.ann == null or float(hud.ann.t) > 0.9):      # 연달아 무너지면 앞 알림을 바로 덮지 않는다
+			var who := DB.person(sq.cid)
+			hud.announce(("적장 %s 격파!" % who) if sq.camp == "B" else ("%s 쓰러짐" % who), Color("#ffd257") if sq.camp == "B" else Color("#ff7a66"))
+		if sq.camp == "A":
+			impact(0.08, 0.5)
 	# 11/4 격파 연출 —— 적 장수가 무너지면 메달이 깨지며 "격파!", 카메라가 그쪽으로 잠깐 당겨진다 (4초에 한 번)
 	if sq and sq.camp == "B" and not finished and sq.tier >= 3:      # 병졸 부대는 메달 연출 없이 (큰 검은 원만 남았다)
 		hud.kill_mark(sq)
@@ -3023,6 +3136,9 @@ func skip() -> void:
 
 func _finish() -> void:
 	finished = true
+	Sfx.tension(0.0)
+	_showdown = false
+	_wp_sample(true)
 	if perf_sink.is_valid():      # 11/19 프레임 실측을 넘긴다 (온라인: 서버 기록)
 		var fs := frame_stats()
 		if not fs.is_empty():
@@ -3060,6 +3176,10 @@ class Hud extends Control:
 	var stamp_info = null
 	var stamp_t := 0.0
 	const ULT_NOTICE_LIFE := 2.0
+	## 12/2 사용자 "전투의 보는 맛이 떨어진다" —— 전장이 글 · 판때기에 묻혔다(고유기 이름표 여럿 · 말풍선 · 인연 줄 · 위험 칸 · 이야기 줄).
+	## CALM 이면 고유기 이름표는 진영마다 가장 새것 하나(한마디는 남긴다 —— 12/2 사용자 "말이 없어지니 이상"), 운기 줄은 하나(인연 합류 줄 · 초상 칩은 그대로 —— 12/2 사용자), 위험 칸 · 아래 이야기 줄은 접는다
+	const CALM := true
+	const CALM_NOTICES := 1
 	const ULT_NOTICE_LIMIT := 16
 	const ULT_NOTICE_W := 156.0
 	const ULT_NOTICE_PORTRAIT := Vector2(30, 34)
@@ -3192,6 +3312,11 @@ class Hud extends Control:
 	func _draw_ult_notices() -> void:
 		if cut != null:
 			return
+		if CALM:
+			for camp in ["A", "B"]:
+				var q: Array = ult_notices[camp]
+				if q.size() > CALM_NOTICES:
+					q.assign(q.slice(q.size() - CALM_NOTICES))
 		layout_ult_notices()
 		for camp in ["A", "B"]:
 			for n: Dictionary in ult_notices[camp]:
@@ -3631,6 +3756,85 @@ class Hud extends Control:
 
 	func announce(text: String, col: Color) -> void:
 		ann = {"text": text, "col": col, "t": 0.0}
+
+	# 12/2 격파 기록 줄 —— 오른쪽 위에 「관우 ⚔ 화웅」 세 줄까지 (실제 초로 FEED_LIFE 동안)
+	const FEED_LIFE := 4.5
+	const FEED_MAX := 3
+	var feed := []
+	var _beat_ms := -99999
+	var _wp_show := 0.5
+
+	func feed_add(by: String, key: String) -> void:
+		var sq: Squad = view.field.squads.get(key)
+		if sq == null:
+			return
+		var a: Squad = view.field.squads.get(by)
+		if a != null and a.camp == sq.camp:
+			a = null
+		feed.push_front({"a": DB.person(a.cid) if a != null else "", "ac": a.camp if a != null else "", "f": DB.person(sq.cid), "fc": sq.camp, "ms": Time.get_ticks_msec()})
+		feed = feed.slice(0, FEED_MAX)
+
+	func beat() -> void:
+		_beat_ms = Time.get_ticks_msec()
+
+	func _draw_feed() -> void:
+		var now := Time.get_ticks_msec()
+		feed = feed.filter(func(x): return now - int(x.ms) < int(FEED_LIFE * 1000.0))
+		if feed.is_empty():
+			return
+		var fb := DB.font_bold
+		var fs := 12
+		var sep := " ⚔ " if fb.has_char(0x2694) else " › "
+		var y := 72.0
+		for x in feed:
+			var age := (now - int(x.ms)) / 1000.0
+			var al := clampf(age / 0.15, 0.0, 1.0) * clampf((FEED_LIFE - age) / 0.6, 0.0, 1.0)
+			var ca := Color("#a9c8f0") if x.ac == "A" else Color("#f0aaa2")
+			var cf := Color("#a9c8f0") if x.fc == "A" else Color("#f0aaa2")
+			var parts := []
+			if str(x.a) != "":
+				parts = [[str(x.a), ca], [sep, Color(DB.PAL.paper, 0.8)], [str(x.f), cf]]
+			else:
+				parts = [[str(x.f), cf], [" 패주", Color(DB.PAL.paper, 0.8)]]
+			var w := 0.0
+			for pt in parts:
+				w += fb.get_string_size(pt[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var x0 := size.x - 8.0 - w
+			draw_rect(Rect2(x0 - 6.0, y - fs - 3.0, w + 12.0, fs + 8.0), Color(0, 0, 0, 0.45 * al))
+			for pt in parts:
+				draw_string_outline(fb, Vector2(x0, y), pt[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, al))
+				draw_string(fb, Vector2(x0, y), pt[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(pt[1], al))
+				x0 += fb.get_string_size(pt[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			y += fs + 9.0
+
+	## 최후의 대결 —— 가장자리 어둠 + 북소리마다 붉게 한 번 뛴다
+	func _draw_showdown() -> void:
+		if not view._showdown or view.finished:
+			return
+		var pulse := exp(-float(Time.get_ticks_msec() - _beat_ms) / 1000.0 * 5.0)
+		var base := 0.10 + 0.08 * view._sd_k
+		for i in 7:
+			var a := (base + 0.10 * pulse) * (7 - i) / 7.0
+			draw_rect(Rect2(Vector2.ZERO, size).grow(-i * 14.0), Color(0.25 * pulse, 0, 0, a), false, 14.0)
+
+	## 끝난 뒤 승률 흐름 —— 결과 낙관 아래 작은 그래프 (위 = 아군 우세)
+	func _draw_wp_graph(top: float) -> void:
+		var h: Array = view.wp_hist
+		if h.size() < 3:
+			return
+		var w := minf(220.0, size.x - 60.0)
+		var gh := 46.0
+		var x0 := (size.x - w) * 0.5
+		var t1: float = maxf(0.1, float(h[h.size() - 1][0]))
+		var a := clampf(stamp_t / 0.4, 0.0, 1.0)
+		draw_rect(Rect2(x0 - 6.0, top - 4.0, w + 12.0, gh + 8.0), Color(0, 0, 0, 0.5 * a))
+		draw_line(Vector2(x0, top + gh * 0.5), Vector2(x0 + w, top + gh * 0.5), Color(1, 1, 1, 0.25 * a), 1.0)
+		for i in range(1, h.size()):
+			var p0 := Vector2(x0 + w * float(h[i - 1][0]) / t1, top + gh * (1.0 - float(h[i - 1][1])))
+			var p1 := Vector2(x0 + w * float(h[i][0]) / t1, top + gh * (1.0 - float(h[i][1])))
+			var up: bool = float(h[i][1]) + float(h[i - 1][1]) >= 1.0
+			draw_line(p0, p1, Color(War3D.TEAM.A if up else War3D.TEAM.B, a), 2.0, true)
+		_text(DB.font_body, Vector2(x0, top + gh + 16.0), "승률 흐름", HORIZONTAL_ALIGNMENT_CENTER, w, UI.FS_CAP, Color(DB.PAL.paper, 0.7 * a))
 
 	# ───────── 11/15 인연기 연출 강화 (화면 전용 —— 엔진 · 판정 · 사건 순서 그대로) ─────────
 	## 모음(화면이 어두워지고 장수들에게서 빛줄기가 한 점으로) → 터짐(흰 섬광 · 충격파 링 · 적 부대마다 차례로 연쇄 폭발 · 틀별 연출) → 이름 띠(쾅 찍히듯)
@@ -4429,12 +4633,22 @@ class Hud extends Control:
 				fs = 12
 		if crit:
 			col = Color("#ffd257") if not mine else Color("#ff6a4a")
-			fs = 22
+			fs = 18 if CALM else 22
+		var minor := false
+		if not crit and kind != "heal" and sq.max > 0:      # 12/2 크기로 무게를 —— 작은 타격(병력 2% 아래)은 작고 흐리게, 큰 타격(8% 이상)은 크게
+			if amount < sq.max * 0.02:
+				fs -= 3
+				minor = true
+			elif amount >= sq.max * 0.08:
+				fs += 4
 		if not crit:
 			for f in floats:
 				if f.key == key and f.get("num", false) and not f.crit and f.kind == kind and view.clock - f.t0 < 0.9 and view.clock - f.get("born", f.t0) < 1.6:      # 11/6 계속 맞는 부대 위 숫자가 몇 초씩 안 사라지고 커지기만 했다
 					f.amount += amount
 					f.text = ("+" if kind == "heal" else "-") + Battle.num(f.amount)
+					if f.get("minor", false) and f.amount >= sq.max * 0.02:      # 모여서 커지면 제 크기로
+						f.minor = false
+						f.fs += 3
 					f.t0 = view.clock - 0.05
 					f.pop = view.clock
 					f.p = sq.pos
@@ -4456,7 +4670,7 @@ class Hud extends Control:
 			if f.key == key and view.clock - f.t0 < 0.6:
 				n += 1
 		floats.append({"key": key, "p": sq.pos, "text": text, "col": col, "fs": fs, "t0": view.clock, "kind": kind, "amount": amount,
-			"pop": view.clock, "n": n % 3, "jx": randf_range(-22, 22), "crit": crit, "num": true, "born": view.clock})
+			"pop": view.clock, "n": n % 3, "jx": randf_range(-22, 22), "crit": crit, "num": true, "born": view.clock, "minor": minor})
 
 	var cut = null           # 고유기 컷인 {k, name, shout, camp, col, t}
 	var _brush := PackedVector2Array()
@@ -4620,6 +4834,8 @@ class Hud extends Control:
 	var _threat_rects: Array = []      # 이번 그리기에서 놓인 위험 칸 —— 키트 칸 딱지가 피해 간다 (11/27)
 	func _draw_threats() -> void:
 		_threat_rects.clear()
+		if CALM:
+			return
 		if cut != null:      # 11/12 사용자: 컷인(인연 말풍선 포함)이 떠 있는 동안은 위험 칸(적 고유기 준비 · 위태롭다)이 말풍선을 가렸다 —— 컷인이 걷힌 뒤에 보인다
 			return
 		var items := []
@@ -4694,7 +4910,7 @@ class Hud extends Control:
 			if t > c.wait + CHARGE_HOLD:
 				charges.erase(key)
 				continue
-			if (not c.mine and not view.direct) or (_charge_rows >= 2 and c.get("inyeon", "") == ""):
+			if (not c.mine and not view.direct) or (_charge_rows >= (1 if CALM else 2) and c.get("inyeon", "") == ""):
 				continue
 			if c.get("inyeon", "") != "":      # 11/11 인연 합동 —— 합류한 장수는 대표 줄 아래 작은 한 줄
 				y = _draw_join_row(c, t, y)
@@ -5713,7 +5929,7 @@ class Hud extends Control:
 		draw_set_transform(Vector2.ZERO)
 
 	func _draw_battle_story() -> void:
-		if cut != null or not story.active(view.clock):
+		if CALM or cut != null or not story.active(view.clock):
 			return
 		if _story_revision != story.revision:
 			_story_revision = story.revision
@@ -5925,7 +6141,7 @@ class Hud extends Control:
 					draw_shaky_tag(self, Rect2(pc + Vector2(-13.0, ps * 0.5 - 3.0), Vector2(26.0, 11.0)), a)
 		tq = view.field.pt("머리표·메달", tq)
 		# 떠오르는 글씨
-		_float_top = 62.0 if decisive_on else 44.0      # 11/20 폴리싱: 위 띠(병력 · 사기 · 시계, 결전 띠가 있으면 그 아래) 밑에서 멈춘다 —— 위쪽 부대의 숫자 · 외침이 띠 글씨 뒤로 겹쳐 들어갔다
+		_float_top = 62.0 if decisive_on else 58.0      # 11/20 폴리싱: 위 띠(병력 · 사기 · 시계, 결전 띠가 있으면 그 아래) 밑에서 멈춘다 —— 위쪽 부대의 숫자 · 외침이 띠 글씨 뒤로 겹쳐 들어갔다
 		var keep := []
 		for f in floats:
 			var life := 1.6 if f.get("crit", false) else 1.3
@@ -5954,6 +6170,8 @@ class Hud extends Control:
 		floats = keep
 		if painted:
 			_draw_battle_story()
+		_draw_showdown()
+		_draw_feed()
 		_draw_skill_banners()
 		_draw_fins()
 		tq = view.field.pt("머리표·글씨", tq)
@@ -5996,10 +6214,14 @@ class Hud extends Control:
 						shB += sh
 			var bw := clampf(size.x - 190, 120, 420)
 			var bx := (size.x - bw) / 2
-			var ratio := 0.5 if tA + tB <= 0 else tA / (tA + tB)
+			# 12/2 막대는 승률 (병력 × 사기 어림, BattleView.win_prob) —— 병력 글은 양옆 그대로
+			_wp_show = lerpf(_wp_show, view.win_prob(), 0.08)
+			var ratio := _wp_show
 			draw_rect(Rect2(bx - 2, 12, bw + 4, 12), Color(0, 0, 0, 0.55))
 			draw_rect(Rect2(bx, 14, bw * ratio, 8), War3D.TEAM.A)
 			draw_rect(Rect2(bx + bw * ratio, 14, bw * (1 - ratio), 8), War3D.TEAM.B)
+			_text(fb, Vector2(bx + 4, 22), "%d%%" % roundi(ratio * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
+			_text(fb, Vector2(bx, 22), "%d%%" % (100 - roundi(ratio * 100.0)), HORIZONTAL_ALIGNMENT_RIGHT, bw - 4, 10, Color.WHITE)
 			_text(fb, Vector2(bx - 98, 23), "아군 " + Battle.num(tA), HORIZONTAL_ALIGNMENT_RIGHT, 92, 13, Color("#a9c8f0"))
 			_text(fb, Vector2(bx + bw + 6, 23), Battle.num(tB) + " 적", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f0aaa2"))
 			# 진영 사기 = 살아 있는 부대 사기(0~200 으로 자름)의 병력 가중 평균. 가운데 시계 양옆에 한 줄씩
@@ -6015,6 +6237,11 @@ class Hud extends Control:
 			_text(fb, Vector2(bx - 98, gy + 11.5), "사기", HORIZONTAL_ALIGNMENT_RIGHT, 92, UI.FS_CAP, Color("#a9c8f0"))
 			_text(fb, Vector2(bx + bw + 6, gy + 11.5), "사기", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_CAP, Color("#f0aaa2"))
 			_text(DB.title_font(16), Vector2(bx + gw, gy + 13), view.clock_text(), HORIZONTAL_ALIGNMENT_CENTER, bw - gw * 2, 16, DB.PAL.paper)
+			if not decisive_on:      # 12/2 남은 부대 수 —— 몇 대 몇인지 한눈에
+				var cx := bx + bw * 0.5
+				_text(fb, Vector2(cx - 40, gy + gh + 12), str(nA), HORIZONTAL_ALIGNMENT_RIGHT, 32, 13, Color("#a9c8f0"))
+				_text(fb, Vector2(cx - 8, gy + gh + 12), ":", HORIZONTAL_ALIGNMENT_CENTER, 16, 13, DB.PAL.paper)
+				_text(fb, Vector2(cx + 8, gy + gh + 12), str(nB), HORIZONTAL_ALIGNMENT_LEFT, 32, 13, Color("#f0aaa2"))
 			if decisive_on and not view.finished:
 				_draw_decisive(bx + bw * 0.5, 45.0)
 		if view.speed == 0.0:
@@ -6067,6 +6294,7 @@ class Hud extends Control:
 			for line in stamp_info.sub.split("\n"):
 				_text(fb, Vector2(0, y), line, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(DB.PAL.paper, u))
 				y += 22
+			_draw_wp_graph(y)
 
 	var _float_top := 44.0      # 떠오르는 글 · 숫자가 올라갈 수 있는 맨 위 (위 띠 아래 —— _draw_all 이 매 프레임 정한다)
 
@@ -6079,6 +6307,8 @@ class Hud extends Control:
 			base = view.field.to_screen(f.p, 0.0) + (_tok_off.get(f.key, Vector2.ZERO) as Vector2) + Vector2(0, -24)
 		var fd := DB.font_display
 		var crit: bool = f.crit
+		if f.get("minor", false):
+			col.a *= 0.7
 		var t: float = view.clock - f.t0
 		var p := base + Vector2(f.jx * (0.6 if flat else 1.0), -f.n * (19 if flat else 16) - ease(u, 0.5) * (34 if crit else 24))
 		if flat:
@@ -6100,7 +6330,7 @@ class Hud extends Control:
 		draw_string_outline(nf, Vector2(-w / 2, 2), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, 12 if crit else 10, Color(0, 0, 0, col.a * 0.35))     # 번진 그림자
 		draw_string_outline(nf, Vector2(-w / 2, 0), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, 7 if crit else 6, Color(0.03, 0.02, 0.01, col.a))
 		draw_string(nf, Vector2(-w / 2, 0), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, col)
-		if crit:
+		if crit and not CALM:      # 12/2 정리 —— 「치명타!」 글은 접는다 (노란 큰 숫자 · 쾅 찍힘으로 충분)
 			var lc := Color(1, 0.95, 0.8, col.a)
 			draw_string_outline(DB.font_bold, Vector2(-w / 2, -f.fs - 2), "치명타!", HORIZONTAL_ALIGNMENT_CENTER, w, 12, 5, Color(0.35, 0.03, 0, col.a))
 			draw_string(DB.font_bold, Vector2(-w / 2, -f.fs - 2), "치명타!", HORIZONTAL_ALIGNMENT_CENTER, w, 12, lc)
