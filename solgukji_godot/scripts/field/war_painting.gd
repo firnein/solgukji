@@ -532,7 +532,7 @@ const FIGURE_SCALE := 1.4 # 최소 14px였던 병사는 약 20px로. 발 위치�
 
 ## 11/24 사용자 「책략계 스프라이트가 유독 크다」 —— 인형 키를 그 병종의 열 수(지원 3 · 궁병 5 · 보병 6)로 잰 간격에 맞추다 보니
 ## 같은 폭의 부대라도 열이 적은 지원 병종은 간격 제한을 안 받아 기본 키(60)를 그대로 받았다 (보병은 간격 때문에 작아진다).
-## 걷는 병종은 모두 보병 열 수로 간격을 잰다 (기병은 말이 있어 제 열 수 그대로). 책략계 원화는 넓은 소매 · 도포로 칸을 더 채워(불투명 넓이 1.25 배) 조금 줄인다
+## 인형 높이는 모든 병종에 보병 열 수를 기준으로 적용한다. 책략계 원화는 넓은 소매 · 도포로 칸을 더 채워 조금 줄인다.
 const SUPPORT_TAGS := ["책사", "유생", "모사"]
 const SUPPORT_ART := 0.9
 ## 11/24 사용자 「같은 병종이라도 등급에 따라 차등, 좀 더 강해 보여야」 —— 병사 단계(Type2View.grade_of: 등급 · 시작 병력 · 기인)별 인형 키 배율
@@ -554,10 +554,8 @@ func _style(sq: Squad, grade: int) -> float:
 
 func _figure_height(sq: Squad, form: FormationMotion) -> float:
 	var scale: float = _pk(form.center)
-	var nominal := (72.0 if form.cavalry else 60.0) * scale
-	var gaps := form.cols - 1
-	if not form.cavalry:
-		gaps = (6 if sq.hw >= 48.0 else 4) - 1      # painted_formation._init 의 보병 열 수
+	var nominal := 60.0 * scale
+	var gaps := 5 if sq.hw >= 48.0 else 3      # painted_formation._init 의 보병 열 간격 수
 	var horizontal := 2.0 * form.half_width / maxf(1, gaps) * scale
 	var h := clampf(minf(nominal, horizontal / 0.58), 14.0, 46.0) * FIGURE_SCALE
 	if sq.tag in SUPPORT_TAGS:
@@ -809,6 +807,7 @@ const HERO_DATA := "res://data/myth_hero_actions.json"
 const LEGACY_HERO_DATA := "res://data/myth_heroes.json"
 const IMMORTAL_HERO_DATA := "res://data/immortal_hero_actions.json"
 const TRANSCENDENT_HERO_DATA := "res://data/transcendent_hero_actions.json"
+const HERO_CARD_ALIASES := {"E03": "N01"} # 관평 uses the same poses as 충효 관평.
 const TRANSCENDENT_TIER := 6
 const IMMORTAL_TIER := 7
 const HERO_CELL := 96
@@ -866,7 +865,7 @@ func _load_hero_sheet(data_path: String, map: Dictionary, offset: int) -> void:
 		batch.transcendent_hero_grid = Vector2(int(grid[0]), int(grid[1]))
 
 func _shows_hero(sq: Squad) -> bool:
-	return batch_rendering and hero_ready and heroes_on and tier_fx and sq.tier in [TRANSCENDENT_TIER, IMMORTAL_TIER, MYTH_TIER] and _hero_index(sq) >= 0
+	return batch_rendering and hero_ready and heroes_on and tier_fx and _hero_index(sq) >= 0
 
 func _collect_hero_fall(sq: Squad, fall: Dictionary) -> void:
 	var at: Vector2 = fall.at
@@ -876,16 +875,19 @@ func _collect_hero_fall(sq: Squad, fall: Dictionary) -> void:
 	var alpha := 1.0 - smoothstep(HERO_FALL_TIME * 0.32, HERO_FALL_TIME, age)
 	var p := _pm(at) + axis * (phase * 6.0)
 	var h := _figure_height(sq, fall.form)
-	var transcendent := sq.tier == TRANSCENDENT_TIER
+	var idx := _hero_index(sq)
+	var transcendent := idx >= TRANSCENDENT_HERO_OFFSET
 	var fall_tilt := 0.28 if transcendent else 1.36
 	var tilt := phase * fall_tilt * (1.0 if axis.x >= 0.0 else -1.0)
-	_append_hero(sq, _hero_index(sq), 4 if transcendent else 3, p, h, alpha, tilt, 0.0, 0.0, fall.mirror, 0.0)
+	_append_hero(sq, idx, 4 if transcendent else 3, p, h, alpha, tilt, 0.0, 0.0, fall.mirror, 0.0)
 
 ## 그 부대 장수의 인형 칸 (없으면 -1) —— 카드 id 로 한 번만 찾는다
 func _hero_index(sq: Squad) -> int:
 	var k := sq.cid
 	if sq.tier == TRANSCENDENT_TIER:
 		return int(_transcendent_hero_cells.get(k, -1))
+	if sq.tier != IMMORTAL_TIER and sq.tier != MYTH_TIER:
+		return int(_transcendent_hero_cells.get(HERO_CARD_ALIASES.get(k, ""), -1))
 	if not _hero_of.has(k):
 		var person := DB.person(k) if DB.C.has(k) else ""
 		var immortal_idx := int(_immortal_hero_cells.get(person, -1))
@@ -993,7 +995,7 @@ func _append_hero(sq: Squad, idx: int, pose: int, p: Vector2, soldier_h: float, 
 	_figs[b] = p.x
 	_figs[b + 1] = p.y
 	var immortal := sq.tier == IMMORTAL_TIER
-	var transcendent := sq.tier == TRANSCENDENT_TIER
+	var transcendent := idx >= TRANSCENDENT_HERO_OFFSET
 	var scale := 1.55 if immortal else (1.4 if transcendent else HERO_FIG)
 	var h := soldier_h * scale * _hero_scale[idx] * HERO_BODY / _hero_fill[idx]
 	_figs[b + 2] = h

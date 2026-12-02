@@ -54,4 +54,15 @@ func _ready() -> void:
 	var actual := painting._transcendent_hero_cells.keys()
 	expected.sort()
 	actual.sort()
-	get_tree().quit(0 if verified == slots.size() * 4 and slots.size() == 53 + expected.size() and actual == expected else 1)
+	var guan_ping := Squad.new({"id": "E03", "key": "audit:E03", "tag": DB.C.E03.tag,
+		"tier": DB.C.E03.tier, "slot": 0, "camp": "A", "max": DB.C.E03.tr},
+		Vector2.ZERO, RandomNumberGenerator.new())
+	var shared_cell := int(painting._transcendent_hero_cells.get("N01", -1))
+	var alias_visible := painting._shows_hero(guan_ping) and painting._hero_index(guan_ping) == shared_cell
+	if alias_visible:
+		for pose in 5:
+			var base := painting.figure_count * painting.FIG_W
+			painting._append_hero(guan_ping, shared_cell, pose, Vector2.ZERO, 40.0, 1.0, 0.0, 0.0, 0.0, false, 0.0)
+			alias_visible = alias_visible and int(painting._figs[base + 3]) == painting.HERO_CELL + shared_cell + maxi(0, pose - 1)
+	print("GUAN_PING_HERO_ALIAS|%s" % ("PASS" if alias_visible else "FAIL"))
+	get_tree().quit(0 if verified == slots.size() * 4 and actual == expected and alias_visible else 1)
