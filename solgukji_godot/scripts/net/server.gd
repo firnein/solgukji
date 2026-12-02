@@ -221,11 +221,11 @@ func _handle(id: int, d: Dictionary) -> void:
 		"create":
 			_leave(id)
 			var code := _new_code()
-			var r := Room.new(self, code, str(d.get("mode", "fast")), d.get("max", Room.SEATS), d.get("claim", true), d.get("deaths", 0), d.get("sell", true), d.get("hp", 1.0))
+			var r := Room.new(self, code, str(d.get("mode", "fast")), d.get("max", Room.SEATS), d.get("claim", true), d.get("deaths", 0), d.get("sell", true), d.get("hp", 1.0), d.get("noquest", false))
 			rooms[code] = r
 			p.room = code
 			r.add_human(id, p.name, p.token, p.rec)
-			print("%s 방 %s 만듦 (%s · %d명 · 선점제 %s · 사망 %d · 판매 %s · 민심 ×%s)" % [p.name, code, r.mode, r.max_seats, "켜짐" if r.claim_on else "꺼짐", r.death_n, "켜짐" if r.sell_on else "꺼짐", str(r.hp_mul)])
+			print("%s 방 %s 만듦 (%s · %d명 · 선점제 %s · 사망 %d · 판매 %s · 민심 ×%s · 토벌 %s)" % [p.name, code, r.mode, r.max_seats, "켜짐" if r.claim_on else "꺼짐", r.death_n, "켜짐" if r.sell_on else "꺼짐", str(r.hp_mul), "있음" if r.quest_on else "없음"])
 		"join":
 			var code := str(d.get("code", "")).to_upper().strip_edges()
 			if not rooms.has(code):
@@ -294,7 +294,7 @@ func _send_rooms(id: int) -> void:
 		var r: Room = rooms[code]
 		if not r.started:
 			lst.append({"code": code, "host": r.seats[0].name if not r.seats.is_empty() else "", "n": r.humans().size(),
-				"max": r.max_seats, "mode": r.mode, "mode_n": Room.MODES[r.mode].n})
+				"max": r.max_seats, "mode": r.mode, "mode_n": Room.MODES[r.mode].n, "noquest": not r.quest_on})
 	send(id, {"t": "rooms", "list": lst})
 
 

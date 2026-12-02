@@ -67,6 +67,7 @@ var _warn_c := -1                 # 마지막으로 비프를 울린 남은 초 
 var _pick_max := Room.SEATS       # 방 만들기의 총 인원 —— 11/27 부터 4 고정 (create 의 max)
 var _pick_claim := true           # 11/12 장수 선점제 (기본 켜짐) —— create 의 claim
 var _pick_sell := true            # 11/13 유닛 판매 · 군량 상점 (기본 켜짐) —— create 의 sell
+var _pick_noquest := false       # 12/3 사용자: "온라인대전에서 토벌 없는 옵션" (기본 끔 = 토벌 있음) —— create 의 noquest
 var _pick_hp := 1.0               # 11/26 패배 민심 피해 배율 (Room.HP_OPTIONS) —— create 의 hp
 var _pick_deaths := 0             # 11/12 장수 사망룰 인원 (0 = 끔 · 3 · 5 · 10) —— create 의 deaths
 var _intro_room := ""             # 규칙 안내(선점제 팝업 · 사망 연출)를 띄운 방 코드 —— 한 판에 한 번
@@ -573,7 +574,7 @@ func connect_sheet(refresh := false) -> void:
 	for m in ["fast", "normal"]:
 		var bt := UI.btn(Room.MODES[m].n, func():
 			_drop_room()
-			net.send({"t": "create", "mode": m, "max": _pick_max, "claim": _pick_claim, "deaths": _pick_deaths, "sell": _pick_sell, "hp": _pick_hp}), "gold")
+			net.send({"t": "create", "mode": m, "max": _pick_max, "claim": _pick_claim, "deaths": _pick_deaths, "sell": _pick_sell, "hp": _pick_hp, "noquest": _pick_noquest}), "gold")
 		bt.pressed.connect(func(): _hold_btn(bt))      # 11/20 조작: 응답이 올 때까지 꺼 둔다 (연타로 방이 두 개 만들어지지 않게)
 		bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UI.wrap_text(bt)      # 긴 모드 글이 시트 폭을 밀지 않게 (두 칸이 한 줄에 들어가도록 줄바꿈)
@@ -619,7 +620,7 @@ func _fill_rooms() -> void:
 	for r in rooms:
 		if not room.is_empty() and str(r.code) == str(room.get("code", "")):
 			continue      # 지금 있는 방은 목록에서 뺀다
-		var rb := UI.btn("%s  ·  %s 방장 · %d/%d명 · %s" % [r.code, r.host, r.n, int(r.get("max", Room.SEATS)), r.mode_n], func():
+		var rb := UI.btn("%s  ·  %s 방장 · %d/%d명 · %s" % [r.code, r.host, r.n, int(r.get("max", Room.SEATS)), str(r.mode_n) + (" · 토벌 없음" if bool(r.get("noquest", false)) else "")], func():
 			_drop_room()
 			net.send({"t": "join", "code": r.code}))
 		rb.pressed.connect(func(): _hold_btn(rb))
@@ -699,6 +700,10 @@ func _fill_seat_pick(box: Control) -> void:
 		hl.append([str(o), "×%s" % str(o).trim_suffix(".0")])
 	_room_option(box, "민심 피해 배율", "패배할 때 깎이는 민심에 곱합니다. 높을수록 판이 빨리 끝납니다.", hl, str(_pick_hp), func(k: String):
 		_pick_hp = float(k)
+		_fill_seat_pick(box))
+	# 12/3 사용자: "온라인대전에서 토벌 없는 옵션" —— 켜면 점심(토벌) 단계가 없다. 토벌 보상은 토벌이 끝나던 때 이긴 것과 같게 받는다
+	_room_option(box, "토벌 없음", "토벌 단계를 건너뜁니다. 보상은 토벌에서 이긴 것과 같게 받습니다.", [["0", "끄기"], ["1", "켜기"]], "1" if _pick_noquest else "0", func(k: String):
+		_pick_noquest = k == "1"
 		_fill_seat_pick(box))
 
 
@@ -1595,6 +1600,8 @@ func rules_text() -> String:
 		out += " · 유닛 판매" if bool(room.sell) else " · 판매 없음"
 	if not is_equal_approx(float(room.get("hp", 1.0)), 1.0):      # 11/26 민심 피해 배율 —— 기본(×1)이면 말하지 않는다
 		out += " · 민심 피해 ×%s" % str(float(room.hp)).trim_suffix(".0")
+	if bool(room.get("noquest", false)):      # 12/3 토벌 없음 —— 옛 서버는 noquest 가 없다 (토벌 있음)
+		out += " · 토벌 없음"
 	return out
 
 
