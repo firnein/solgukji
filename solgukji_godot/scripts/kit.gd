@@ -446,6 +446,7 @@ static func skills_of(k: String) -> Array:
 				sk["free"] = true
 			if src.has("start"):
 				sk["start"] = float(src.start)
+			_fold_sup_kit(k, sk.eff)      # 12/2 옛 지원 등급 성장을 새 기술 수치에 녹인다 (카드 기술은 DB 에서 이미)
 		elif i < sks.size():
 			sk = (sks[i] as Dictionary).duplicate(true)
 			if cl.has("n"):
@@ -467,6 +468,21 @@ static func skills_of(k: String) -> Array:
 			sk["vs"] = (cl.vs as Dictionary).duplicate()
 		out.append(apply_skill(sk))
 	return out
+
+
+## 12/2 키트 새 기술(칸의 sk)에 옛 지원 등급 성장(DB.fold_heal · fold_morale)을 녹인다 —— 예전에 전투가 곱하던 길만:
+##   act 없음 · cow(적 사기 타격)의 morale 은 모사 값, act 없음의 tHeal · rice(병력 치료)의 heal 은 유생 값. 아군 사기(cheer_low · fragrance 의 morale)는 그대로
+static func _fold_sup_kit(k: String, eff: Dictionary) -> void:
+	if not DB.C.has(k):
+		return
+	var c: Dictionary = DB.C[k]
+	var act := str(eff.get("act", ""))
+	if act == "":
+		DB.fold_sup_eff(c, eff)
+	elif act == "cow" and eff.has("morale"):
+		eff["morale"] = float(eff.morale) * DB.fold_morale(c)
+	elif act == "rice" and eff.has("heal"):
+		eff["heal"] = float(eff.heal) * DB.fold_heal(c)
 
 
 ## 일반기술 한 개에 바탕 배율을 입힌 사본 (둘째 인자는 옛 강화 목록 —— 쓰지 않는다)

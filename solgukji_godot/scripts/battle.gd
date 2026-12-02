@@ -122,7 +122,7 @@ static var sk_rotate := true     # 11/23 기술 고르기 —— 조건 맞는 �
 ##   병종마다 준 피해 · 받는 피해 · 사거리 배율(등급 무관 한 값)은 data/cards_ext.json class_guard 의 dmg · taken · range (class_tune), 지원 등급 성장은 sup, 맞붙음 상성은 engage
 static var ROLE := {"charge": 2.0, "horse_after": 0.9, "horse_all": 1.0, "int_guard": 1.0, "bow_cover": 1.25, "rogue_vs_int": 1.7, "rogue_vs_bow": 1.3, "rogue_all": 0.92,
 	"rogue_gauge": 5.0, "rogue_charge": 0.15, "strat_int": 2.4, "schol_heal": 0.6, "schol_int": 1.3,      # 11/6 밸런스: 유생 3장 덱 70% → 치료 2.5 → 2.0 (11/27 술사 몫 occul_heal · occul_status · occul_int 는 병종과 함께 없앴다)
-	"schem_morale": 2.2, "schem_int": 2.0}
+	"schem_morale": 2.2, "schem_int": 2.0}      # 12/2 schol_heal · schem_morale 은 전투에서 읽지 않는다 (카드 수치로 녹임 —— DB.FOLD_HEAL · FOLD_MORALE)
 ## 낮은 등급 책략계 피해 (원본은 높은 등급에서야 책략이 세다 —— 희귀 책략계 3장 덱 승률 13~33%) · 기병 첫 돌격도 등급마다
 const INT_LOW := {3: 1.6, 4: 1.6, 5: 1.3, 6: 1.1}
 ## 높은 등급 책사 책략 배율 —— 11/5 사용자: 책사계가 너무 약하다 (불멸 책사 피해 0.44 · 팀 평균 1.0)
@@ -1694,13 +1694,8 @@ static func engage_v(k: String, dflt: float) -> float:
 	return float(tune_over.get("engage", {}).get(k, DB.GUARD.get("engage", {}).get(k, dflt)))
 
 
-## 11/8 지원 병종 등급 성장 —— 유생 치료 · 모사 사기 깎기가 등급마다 class_guard.sup[병종] 씩 커진다 (전설 = 1, 등급표 없이 한 값)
-static func sup_mul(tag: String, tier: int) -> float:
-	var sv = tune_over.get("sup", {}).get(tag, DB.GUARD.get("sup", {}).get(tag, 0.0))
-	if sv is Dictionary:      # 11/20 병종 밸런스 —— 등급표면 그 등급 배율을 그대로 (없는 등급은 1)
-		return float(sv.get(str(tier), 1.0))
-	var step := float(sv)
-	return maxf(0.5, 1.0 + step * (tier - 5))
+## 11/8 지원 병종 등급 성장(sup_mul —— 유생 치료 · 모사 사기 깎기 등급 배율, ROLE.schol_heal · schem_morale)은 12/2 없앴다 ——
+##   전투 중에 곱하지 않고 카드 기술 · 고유기 수치에 한 번 녹였다 (DB.fold_sup_eff · _fold_sup_ult, Kit._fold_sup_kit). 화면 설명 = 실제
 
 
 func _role_tag(a: Unit, d: Unit, phys: bool) -> float:
@@ -1730,7 +1725,6 @@ func _role_tag(a: Unit, d: Unit, phys: bool) -> float:
 
 func morale_hit(d: Unit, amt: float, who: String, spread: int, src: Unit) -> void:
 	var a: float = amt * pace * _one * (K.aoe if spread >= 3 else 1.0) * morale_guard(src, d)
-	if tag_roles and src and src.c.tag == "모사": a *= ROLE.schem_morale * sup_mul("모사", src.c.tier)      # 11/8 지원 등급 성장
 	if src: a *= 1.0 + mv(src, "mdeal")
 	if morale_one:
 		a = morale_cap(d, a * (1.0 - mshield_of(d)))
@@ -1816,8 +1810,6 @@ func heal_troop(d: Unit, ratio: float, who: String, src: Unit) -> void:
 		ratio *= 1.0 - float(DB.PSV.virtue.starve)      # 단량 —— 적이 군량을 끊었다
 	if _kv(_foe(d.camp), "heal_cut"):      # 흑산 장연 —— 적 회복 −50%
 		ratio *= 0.5
-	if tag_roles and src and src.c.tag == "유생":      # 치료는 유생 전담
-		ratio *= ROLE.schol_heal * sup_mul("유생", src.c.tier)      # 11/8 지원 등급 성장
 	var g := minf(roundf(d.max * ratio * pace * _len_k * _one), d.max - d.troops)      # 11/22 _len_k —— 치료도 피해와 같이 줄여 비율을 지킨다
 	if g <= 0: return
 	d.troops += g

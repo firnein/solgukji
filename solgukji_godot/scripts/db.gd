@@ -357,6 +357,8 @@ func _reskill() -> void:
 		if caster_skill_on and INT_TAGS.has(C[k].tag):
 			for s in C[k].sks:
 				_caster_skill(s, int(C[k].tier))
+		for s in C[k].sks:      # 12/2 옛 지원 등급 성장을 기술 수치에 녹인다 (fold_sup_eff)
+			fold_sup_eff(C[k], s.eff)
 
 
 ## 기술 여러 개 (솔국지 확장, 2026-10-30) —— 첫 기술은 원본 배정 그대로, 희귀부터 기술을 더한다 (희귀 · 전설 · 초월 +1, 불멸 · 신화 +2). 기술마다 충전이 따로 돈다.
@@ -1961,7 +1963,10 @@ func _mini_ult(k: String):
 ## 고유기 —— 신화 기준 수치를 불멸 카드에는 tier7_scale, 초월 카드에는 tier6_scale 배로 줄여 준다
 func ult_of(k: String):
 	if is_mini_ult(k):
-		return _mini_ult(k)
+		var mu = _mini_ult(k)
+		if mu is Dictionary:
+			_fold_sup_ult(C[k], mu)
+		return mu
 	var base = ULT.list.get(person(k))
 	if base == null:
 		return null
@@ -2021,7 +2026,45 @@ func ult_of(k: String):
 					comp.buff.dur = int(comp.buff.dur) + 1
 			if comp.has("status") and comp.status.k in ["burn", "bleed", "flood", "plague"]:
 				comp.status.val *= 1.25
+	_fold_sup_ult(C[k], u)
 	return u
+
+
+## 12/2 사용자 "숨은 병종 피해 배율을 없애고 그 몫을 카드 능력치에 녹여라" —— 옛 지원 등급 성장(Battle.sup_mul × ROLE.schol_heal · schem_morale)은
+##   전투 중에 곱하지 않고, 카드를 만들 때 그 장수의 기술 · 고유기 수치에 한 번 곱해 둔다 (화면 설명 = 실제).
+##   값 = 옛 배율 그대로: 유생 병력 치료 0.6 × 등급표(옛 class_guard.sup 유생) · 모사 적 사기 타격 2.2 × (1 + 0.1 × (등급 − 5))
+const FOLD_HEAL := {"유생": {1: 0.6, 2: 0.6, 3: 0.6, 4: 0.57, 5: 0.6, 6: 0.69, 7: 0.78, 8: 0.87}}
+const FOLD_MORALE := {"모사": {1: 1.32, 2: 1.54, 3: 1.76, 4: 1.98, 5: 2.2, 6: 2.42, 7: 2.64, 8: 2.86}}
+
+
+func fold_heal(c: Dictionary) -> float:
+	return float(FOLD_HEAL.get(str(c.get("tag", "")), {}).get(int(c.get("tier", 5)), 1.0))
+
+
+func fold_morale(c: Dictionary) -> float:
+	return float(FOLD_MORALE.get(str(c.get("tag", "")), {}).get(int(c.get("tier", 5)), 1.0))
+
+
+## 일반 기술 효과 하나 —— 병력 치료(tHeal)와 적 사기 타격(morale)
+func fold_sup_eff(c: Dictionary, e: Dictionary) -> void:
+	var h := fold_heal(c)
+	var mo := fold_morale(c)
+	if h != 1.0 and e.has("tHeal"):
+		e["tHeal"] = float(e.tHeal) * h
+	if mo != 1.0 and e.has("morale"):
+		e["morale"] = float(e.morale) * mo
+
+
+## 고유기 —— 아군 효과의 병력 치료(heal), 타격 · 적 효과의 사기 타격(morale)
+func _fold_sup_ult(c: Dictionary, u: Dictionary) -> void:
+	var h := fold_heal(c)
+	var mo := fold_morale(c)
+	for comp in u.get("eff", []):
+		var t := str(comp.get("t", ""))
+		if t == "ally" and h != 1.0 and comp.has("heal"):
+			comp["heal"] = float(comp.heal) * h
+		elif t in ["hit", "foe"] and mo != 1.0 and comp.has("morale"):
+			comp["morale"] = float(comp.morale) * mo
 
 
 ## 11/20 고유기 효과를 구조로 —— 디테일창 고유기 카드: 큰 숫자 하나(hero {v, l}) + 꼬리표(chips [{l, v, k}], k: "tgt" 범위 · "st" 상태 · "cap" 상한 · "" 수치).
