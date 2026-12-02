@@ -188,7 +188,10 @@ var terrain := []
 ## 12/1 사용자 "도적은 숲에 들어가는 순간에만 빨라지게" —— 숲 띠 = 화면의 좌우 가장자리 숲 · 바위 띠 (Type2View.cover_ext · cover_target, 지나는 부대가 그늘에 묻힌다).
 ## 판 시작 때 양 진영 진형의 바깥 끝(가운데 y 에서 가장 먼 부대 끝)을 재고, 그 바깥이 숲이다. 엔진과 화면이 이 두 함수를 같이 쓴다 (옛 지형 숲 FOREST 와는 별개 —— 그것은 꺼진 채)
 ## 도적은 숲 띠 안에서 rogue_forest_mul 배로 달린다 (띠 경계에서 부드럽게). 우회 길은 숲 띠를 타는 편이 빠르면 숲으로 돈다 (_forest_way)
-static var rogue_forest_mul := 3.5      # 12/1 tests/spd_probe 로 정함 (2 · 2.5 · 3 · 3.5 —— 후열 도착 중앙값 cdsb 6.4 · 6.2 · 5.3 · 4.8초)
+static var rogue_forest_mul := 6.0      # 12/2 3.5 → 6 (매복 이동 ×3.5 와 같이 —— 후열 도착 중앙값 cdsb 4.8 → 3.1 · bu5a 8.1 → 3.8초) · 12/1 tests/spd_probe 로 정함 (2 · 2.5 · 3 · 3.5 —— 후열 도착 중앙값 cdsb 6.4 · 6.2 · 5.3 · 4.8초)
+## 12/2 사용자 "도적들의 합류 시점이 너무 늦음. 매복하러 가는 속도와 숲에서 이동하는 속도를 빠르게" —— 매복 이동: 숲 길을 탄 도적은 숲으로 갈 때 · 숲에서 나와
+## 노리는 적에 닿을 때까지 rogue_ambush_mul 배 (숲 안은 rogue_forest_mul). 숲 길을 안 탄 도적 · 적과 맞닿은 동안(정면 싸움)은 기본 속도 그대로
+static var rogue_ambush_mul := 3.5      # tests/spd_probe --amb (2 · 2.5 · 3 · 3.5 —— 숲 ×5~6 과 함께 cdsb 3.9 · 3.7 · 3.5 · 3.1초)
 static var rogue_spd := 90.0        # 도적 기본 걷는 속도 (SPEED 표의 도적 값 —— 점검에서 바꿔 보려고 따로)
 static var forest_on := true      # 끄면 숲 띠 가속 · 숲 길 없음 (비교용, tests/spd_probe --noforest)
 var forest := Vector2(0.0, INF)   # (가운데 y, 바깥 끝 —— 가운데에서 진형 바깥 끝까지)
@@ -1551,7 +1554,9 @@ func _gap(a: Unit, b: Unit) -> float:
 func _speed(u: Unit) -> float:
 	var fm := 1.0
 	if u.c.tag == "도적" and forest.y != INF:      # 12/1 숲 띠 안에서만 빠르게
-		fm = lerpf(1.0, rogue_forest_mul, forest_amt(u.pos.y, u.hw, forest))
+		var k: Array = _wood.get(u, [])
+		var lo := rogue_ambush_mul if (k.size() >= 2 and k[0] == u.tgt and (k[1] != 0.0 or k.size() == 3) and not _touching_foe(u)) else 1.0      # 12/2 매복 이동 —— 숲 길을 탄 도적이 숲으로 갈 때 · 숲에서 나와 노리는 적에 닿을 때까지 (맞닿으면 기본)
+		fm = lerpf(lo, rogue_forest_mul, forest_amt(u.pos.y, u.hw, forest))
 	return (rogue_spd if u.c.tag == "도적" else float(SPEED.get(u.c.tag, 55.0))) * fm * clampf(eff(u, "spd") / maxf(1.0, float(u.c.spd)), 0.5, 1.5) * _terrain_move(u) * (tac.spd_mul(u) if tac != null else 1.0)
 
 
@@ -1715,7 +1720,7 @@ func _move() -> void:
 		if desired != Vector2.ZERO or u.vel != Vector2.ZERO or sp >= 0.0:
 			if sp < 0.0:
 				sp = _speed(u)
-			var acc := sp / (ACC_T if desired.length() > u.vel.length() else DEC_T)
+			var acc := sp / ACC_T if desired.length() > u.vel.length() else maxf(sp, u.vel.length()) / DEC_T      # 12/2 줄 때는 지금 빠르기 기준 —— 숲에서 빠르게 달려 나온 도적이 노리는 적을 한참 지나쳐 미끄러졌다
 			u.vel = u.vel.move_toward(desired, acc * TICK)
 			var step := u.vel * TICK
 			u.pos += step
@@ -2024,7 +2029,7 @@ func _forest_way(u: Unit, t: Unit, foes: Array, ahead: float):
 	var yhi := arena.end.y - u.hw - 4.0
 	var k: Array = _wood.get(u, [])
 	var sd := 0.0
-	if k.size() == 2 and k[0] == t:
+	if k.size() >= 2 and k[0] == t:
 		sd = k[1]
 	else:
 		sd = _forest_pick(u, t, foes, ahead, ylo, yhi)
@@ -2034,7 +2039,7 @@ func _forest_way(u: Unit, t: Unit, foes: Array, ahead: float):
 	var fy := clampf(forest.x + sd * (forest.y + forest_depth), ylo, yhi)
 	var ex := t.pos.x - ahead * absf(t.pos.y - fy) * forest_exit
 	if (ex - u.pos.x) * ahead < 20.0:
-		_wood[u] = [t, 0.0]      # 꺾어 들었다 —— 이 적을 노리는 동안 다시 숲으로 나가지 않는다
+		_wood[u] = [t, 0.0, true]      # 꺾어 들었다 (셋째 = 숲에서 나와 덮치는 중, 매복 이동) —— 이 적을 노리는 동안 다시 숲으로 나가지 않는다
 		return null
 	if forest_amt(u.pos.y, u.hw, forest) < 0.9:
 		return Vector2(u.pos.x + ahead * minf(absf(fy - u.pos.y) * forest_slant, (ex - u.pos.x) * ahead), fy)
@@ -2054,7 +2059,7 @@ func _forest_pick(u: Unit, t: Unit, foes: Array, ahead: float, ylo: float, yhi: 
 		var run := (ex - e.x) * ahead
 		if run < 20.0:
 			continue
-		var tm := u.pos.distance_to(e) + run / maxf(1.0, rogue_forest_mul) + Vector2(ex, fy).distance_to(t.pos)
+		var tm := u.pos.distance_to(e) / maxf(1.0, rogue_ambush_mul) + run / maxf(1.0, rogue_forest_mul) + Vector2(ex, fy).distance_to(t.pos)
 		if tm < best:
 			best = tm
 			pick = sd

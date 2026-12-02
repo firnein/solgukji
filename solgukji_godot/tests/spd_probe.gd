@@ -91,6 +91,8 @@ func _ready() -> void:
 		RtBattle.rogue_forest_mul = float(args.fmul)
 	if args.has("fdepth"):
 		RtBattle.forest_depth = float(args.fdepth)
+	if args.has("amb"):      # 12/2 숲으로 매복하러 가는 동안 도적 속도 배율
+		RtBattle.rogue_ambush_mul = float(args.amb)
 	if args.has("rspd"):
 		RtBattle.rogue_spd = float(args.rspd)
 	if args.has("fexit"):
