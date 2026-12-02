@@ -17,6 +17,7 @@ const MYTH_AMP := 1.3     # 신화 장수가 제 유니크를 들면 아이템 �
 ## 턴 상한(원본 K.cap 20)과 첫 턴 기병 돌격 · 첫 공격 보너스도 이만큼 늘린다. 바꿀 때는 set_turn_mul().
 ## 등급마다 전투 길이가 달라(배율 3 에서 고급 10턴 · 초월 28턴) 전투에 나온 카드의 평균 등급으로 배율을 고른다 —— 어느 등급이든 15턴 안팎.
 const BASE_PACE := 0.35
+const MORALE_MAX := 150.0      # 12/2 사용자: 사기 상한 200 → 150 (morale_mul 최대 ×1.2). 사기를 올리는 곳은 모두 이 값으로 자른다
 const TURN_MUL := {1: 4.9, 2: 4.9, 3: 4.9, 4: 5.9, 5: 3.7, 6: 2.8, 7: 3.75, 8: 9.8}   # 10/30 시너지 없앤 뒤 다시 맞춤
 static var auto_turn := true      # 전투마다 평균 등급으로 배율을 고른다 (점검 장면이 --tmul 로 고정하면 false)
 static var turn_mul := 3.0
@@ -286,7 +287,7 @@ class Unit:
 	var over := 0.0           # 11/19 준 피해 중 남은 병력을 넘친 몫 (기록만)
 	var blk := 0.0            # 11/22 내 피해 중 적 갑옷 · 결계에 막힌 몫 (근사 —— 막 뒤 피해 × 막/(1−막). 기록만, 판정에 안 쓴다)
 	var htr := 0.0            # 11/19 실제로 되살린 병력 (초과 회복 제외 · 결과창 치료. 기록만, 판정에 안 쓴다)
-	var hmo := 0.0            # 11/19 실제로 올린 사기 (200 상한 넘친 몫 제외 · 기록만)
+	var hmo := 0.0            # 11/19 실제로 올린 사기 (상한 MORALE_MAX 넘친 몫 제외 · 기록만)
 	var kills := 0
 	var last_hit: Unit = null
 	var st := []
@@ -512,7 +513,7 @@ func mk_unit(cid: String, slot_info: Dictionary, camp: String, morale: float, sl
 	tr *= float(tr_mul.get(camp, 1.0))      # 11/6 밸런스: 진영 병력 배율 (토벌 고정 편성을 일차에 맞춰 줄인다 —— Run.QUEST_TR)
 	u.troops = roundf(tr)
 	u.max = roundf(tr)
-	u.morale = minf(200, morale + syn.morale)
+	u.morale = minf(MORALE_MAX, morale + syn.morale)
 	u.syn_atk = syn.atk
 	u.syn_spd = syn.spd
 	u.caps = syn.caps
@@ -988,7 +989,7 @@ func _do_minor(u: Unit, t: Unit, m: Dictionary, mk: String, foes: Array, allies:
 				low = o
 		if low != null:
 			if m.has("cheer"):
-				low.morale = minf(200.0, low.morale + float(m.cheer))
+				low.morale = minf(MORALE_MAX, low.morale + float(m.cheer))
 			if m.has("mend") and not _scorched(low):
 				low.troops = minf(low.max, low.troops + roundf(low.max * float(m.mend)))
 
@@ -1073,7 +1074,7 @@ func _minor_act(u: Unit, t: Unit, a: Dictionary, x: float, tl: float, phys: bool
 			var mend := maxf(float(a.mend), float(m.get("mend", 0.0))) * x
 			var cheer := maxf(float(a.cheer), float(m.get("cheer", 0.0))) * x
 			for o in al.slice(0, int(a.n)):
-				o.morale = minf(200.0, o.morale + cheer)
+				o.morale = minf(MORALE_MAX, o.morale + cheer)
 				if not _scorched(o):
 					o.troops = minf(o.max, o.troops + roundf(o.max * mend))
 
@@ -1216,12 +1217,12 @@ func sk_rate(u: Unit) -> float:
 	return r + mv(u, "rate")
 
 
-## 사기 —— 모든 능력치(공격 · 방어 · 책략 · 책방 · 속도)에 곱한다 (2026-10-30 사용자 결정). 사기 0 → 0.6배, 100 → 1배, 200 → 1.4배.
+## 사기 —— 모든 능력치(공격 · 방어 · 책략 · 책방 · 속도)에 곱한다 (2026-10-30 사용자 결정). 사기 0 → 0.6배, 100 → 1배, 상한 150(MORALE_MAX) → 1.2배 (12/2 사용자: 200 → 150).
 ## 예전(원본)은 주는 피해에만 0.5 + 사기/200 을 곱했다. 사기 30 이하에서 패주를 굴리는 것은 그대로
 static var morale_w := 0.4
 
 func morale_mul(u: Unit) -> float:
-	return 1.0 + morale_w * (clampf(u.morale, 0, 200) - 100.0) / 100.0
+	return 1.0 + morale_w * (clampf(u.morale, 0, MORALE_MAX) - 100.0) / 100.0
 
 
 func m_mul(_u: Unit) -> float:
@@ -1829,7 +1830,7 @@ func heal_morale(d: Unit, amt: float, who: String, src: Unit) -> void:
 	if _no_ally(d) and src != d: return      # 여포 무쌍
 	if _kt != null and not d.kt.is_empty() and _kt.no_morale(d): return      # 11/27 키트 —— 사기가 회복되지 않는 동안 (오소기습)
 	var b := d.morale
-	d.morale = minf(200, d.morale + amt * pace * _one)
+	d.morale = minf(MORALE_MAX, d.morale + amt * pace * _one)
 	var g := d.morale - b
 	if src and g > 0:
 		src.heal += g
@@ -2544,7 +2545,7 @@ func _rally(u: Unit, amt: float, why: String, log := true) -> void:
 	if _kt != null and not u.kt.is_empty() and _kt.no_morale(u):      # 11/27 키트 —— 사기가 회복되지 않는 동안 (오소기습)
 		return
 	var b := u.morale
-	u.morale = minf(200, u.morale + amt)
+	u.morale = minf(MORALE_MAX, u.morale + amt)
 	stats.rallied += u.morale - b
 	if log and u.morale - b >= 1:
 		L("hl", "『%s』 %s의 사기 +%d" % [why, nm(u), roundi(u.morale - b)], {"fx": "heal", "f": u.key, "m": u.morale - b})
@@ -3004,7 +3005,7 @@ func _paeup_kin(d: Unit) -> void:
 	var ratio := 0.15 * (0.5 if _kv(_foe(d.camp), "heal_cut") else 1.0)
 	var g := minf(roundf(d.max * ratio), d.max - d.troops)
 	d.troops += g
-	d.morale = minf(200.0, d.morale + 10.0)
+	d.morale = minf(MORALE_MAX, d.morale + 10.0)
 	z.heal += g / 300.0
 	z.htr += g
 	L("hl", "%s의 한실부흥 —— 아군 %s을(를) 일으켜 세운다 — 병력 +%s" % [nm(z), nm(d), num(g)], {"fx": "heal", "f": d.key, "n": g,
@@ -3065,7 +3066,7 @@ func rout(u: Unit, why: String, cause := "effect") -> void:
 		for o in units:
 			if o.alive and o.camp == u.camp:
 				o.gauge = minf(100.0, o.gauge + 70.0)
-				o.morale += 15.0
+				o.morale = minf(MORALE_MAX, o.morale + 15.0)
 		L("sk", "%s의 유계 —— 남긴 계책이 펼쳐진다" % nm(u), {"fx": "skill", "a": u.key, "name": "유계", "kind": "int"})
 	if fire_enabled and has_st(u, "burn") and _side_max(_foe(u.camp), "blaze") > 0:
 		_blaze(u)
@@ -3464,7 +3465,7 @@ func _settle(frac: float, final: bool) -> String:
 		for u in units:
 			if not u.alive or u.camp != cp: continue
 			if mv(u, "mregen") > 0 and not (_kt != null and not u.kt.is_empty() and _kt.no_morale(u)):
-				u.morale = minf(200, u.morale + mv(u, "mregen") * pace * frac)
+				u.morale = minf(MORALE_MAX, u.morale + mv(u, "mregen") * pace * frac)
 			if mv(u, "regen") > 0 and u.troops < u.max and not _scorched(u):
 				u.troops = minf(u.max, u.troops + u.max * mv(u, "regen") * pace * _len_k * frac)
 				healed = u.key
@@ -3906,9 +3907,9 @@ func _finish_groups(got: Dictionary, owner: Dictionary) -> void:
 		if mv(u, "troop") > 0:
 			u.max = roundf(u.max * (1.0 + mv(u, "troop")))
 			u.troops = u.max
-		u.morale = clampf(u.morale + mv(u, "morale"), 0, 200)
+		u.morale = clampf(u.morale + mv(u, "morale"), 0, MORALE_MAX)
 		morale_loss(u, mv(u, "foe_morale"), _side_top(_foe(u.camp)), false)      # 11/28 개전 특기(적 시작 사기 −)도 등급 저항 · 받는 사기 피해 − 를 거친다 (상한 밖)
-		u.morale = clampf(u.morale, 0, 200)
+		u.morale = clampf(u.morale, 0, MORALE_MAX)
 
 
 func _scope_hits(scope: String, u: Unit, t: Unit) -> bool:

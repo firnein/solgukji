@@ -305,7 +305,7 @@ func resolve(u, j: int, sk: Dictionary, ts: Array, foes: Array, allies: Array) -
 			t.vel = Vector2.ZERO
 		if e.has("msteal"):
 			var ms: float = b.morale_loss(t, minf(float(e.msteal), maxf(0.0, t.morale)), u)      # 11/28 사기 일원화 (Battle.morale_loss)
-			u.morale = minf(200.0, u.morale + ms)
+			u.morale = minf(Battle.MORALE_MAX, u.morale + ms)
 			u.mdmg += ms
 			b.L("mo", "『%s』 —— %s의 사기를 빼앗았다 (사기 %d)" % [str(sk.n), b.nm(t), roundi(ms)], {"fx": "morale", "f": t.key, "m": ms})
 	if not up.is_empty():
@@ -1824,7 +1824,7 @@ func _up_msteal_st(u, j: int, _sk: Dictionary, up: Dictionary, hit: Array, _foes
 		if not t.alive or t.camp == u.camp or not b.has_st(t, str(up.get("st", "burn"))):
 			continue
 		var ms: float = b.morale_loss(t, minf(float(up.get("m", 8.0)), maxf(0.0, t.morale)), u)
-		u.morale = minf(200.0, u.morale + ms)
+		u.morale = minf(Battle.MORALE_MAX, u.morale + ms)
 		u.mdmg += ms
 		tot += ms
 		if first == "":
