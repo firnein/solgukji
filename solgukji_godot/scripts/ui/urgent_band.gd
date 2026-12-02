@@ -11,6 +11,13 @@ const IN := 0.2           # 띠가 정착하는 시간
 const HOLD := 2.7         # 이 시각까지 머문다 (IN 포함)
 const OUT := 0.35         # 위로 빠지는 시간
 const RED: Color = DB.PAL.alarm
+## 12/2 사용자 의견 "온라인에서 상대가 뭔가 만들면 뜨는 알림이 화면을 너무 가린다" —— 위 상태 줄 바로 아래 얇은 띠 한 줄 (집중선 · 흔들림 없이, 짧게)
+const COMPACT := true
+const C_TOP := 8.0        # 띠 위 끝 (화면 px) —— 12/2 사용자: 조작 단추를 가리지 않게 맨 위 상태 줄(1일차 오전 · 시간 · 민심) 위에 덮는다
+const C_H := 40.0         # 띠 높이 (화면 400 기준)
+const C_HOLD := 1.9
+const C_OUT := 0.25
+var more := 0             # 12/2 몰려 온 다른 등용 수 —— 「… 외 N건」
 const LINES := 54         # 집중선 수
 
 var who := ""
@@ -70,12 +77,13 @@ func _ready() -> void:
 		add_child(c)
 		set(n, c)
 	_fx_back.show_behind_parent = true
-	_fx_back.draw.connect(_draw_back)
-	_fx_in.draw.connect(_draw_in)
-	_top.draw.connect(_draw_top)
+	if not COMPACT:
+		_fx_back.draw.connect(_draw_back)
+		_fx_in.draw.connect(_draw_in)
+	_top.draw.connect(_draw_c_top if COMPACT else _draw_top)
 	_top.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS      # 큰 그림을 줄여 그릴 때 선명하게 (Art._mip 와 같다)
 	_layout()
-	Sfx.play("alert_wise" if _wise else "alert_war", 0.0, 0.03)
+	Sfx.play("alert_wise" if _wise else "alert_war", -6.0 if COMPACT else 0.0, 0.03)
 	if Settings.haptics and OS.has_feature("mobile"):
 		Input.vibrate_handheld(50)
 
@@ -106,6 +114,21 @@ func _layout() -> void:
 func _process(dt: float) -> void:
 	t += dt
 	_layout()
+	if COMPACT:
+		if t >= C_HOLD + C_OUT:
+			done.emit()
+			queue_free()
+			return
+		_off = Vector2.ZERO
+		if t > C_HOLD:
+			var qc := (t - C_HOLD) / C_OUT
+			_off.y = -qc * 20.0 * _u
+			modulate.a = 1.0 - qc
+		_top.position = Vector2.ZERO
+		_top.size = size
+		_top.queue_redraw()
+		queue_redraw()
+		return
 	if t >= HOLD + OUT:
 		done.emit()
 		queue_free()
@@ -190,6 +213,9 @@ func _draw_in() -> void:
 
 
 func _draw() -> void:
+	if COMPACT:
+		_draw_c_band()
+		return
 	var w := size.x
 	var u := _u
 	var h := 104.0 * u
@@ -263,6 +289,89 @@ func _draw_top() -> void:
 	var rows: Array = lay.rows
 	for ri in rows.size():
 		_draw_row(c, Vector2(tx, _cy + (float(lay.ys[ri])) * u), rows[ri], int(lay.fs[ri]), ta)
+
+
+# ───────── 12/2 얇은 띠 ─────────
+
+func _c_rect() -> Rect2:
+	var h := C_H * _u
+	return Rect2(_x0, C_TOP, size.x - _x0 * 2.0, h)
+
+
+## 띠 바탕 —— 왼쪽에서 미끄러져 들어온다 (0.18초)
+func _draw_c_band() -> void:
+	var r := _c_rect()
+	var e := _ease_out(t / 0.18)
+	draw_set_transform(_off + Vector2(-(1.0 - e) * r.size.x, 0.0), 0.0, Vector2.ONE)
+	draw_rect(Rect2(r.position + Vector2(0, 3), r.size), Color(0, 0, 0, 0.35))
+	draw_polygon(PackedVector2Array([r.position, r.position + Vector2(r.size.x, 0), r.end, r.position + Vector2(0, r.size.y)]),
+		PackedColorArray([Color("#3b0c0f", 0.94), Color("#3b0c0f", 0.94), Color("#16050a", 0.94), Color("#16050a", 0.94)]))
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 2.0 * _u)), RED)
+	draw_rect(Rect2(r.position + Vector2(0, r.size.y - 2.0 * _u), Vector2(r.size.x, 2.0 * _u)), RED)
+	draw_set_transform(Vector2.ZERO)
+
+
+## 얼굴 · [긴급!] · 한 줄 글
+func _draw_c_top() -> void:
+	var c := _top
+	var u := _u
+	var r := _c_rect()
+	var e := _ease_out(t / 0.18)
+	var a := clampf((t - 0.08) / 0.15, 0.0, 1.0)
+	c.draw_set_transform(_off + Vector2(-(1.0 - e) * r.size.x, 0.0), 0.0, Vector2.ONE)
+	var P := r.size.y + 6.0 * u
+	var pop := lerpf(1.25, 1.0, _back_out((t - 0.1) / 0.25))
+	var pc := Vector2(r.position.x + 8.0 * u + P / 2.0, r.get_center().y)
+	var box := Rect2(pc - Vector2(P, P) * pop / 2.0, Vector2(P, P) * pop)
+	c.draw_rect(box.grow(2.0 * u), Color(_col, a))
+	if _tex != null:
+		c.draw_texture_rect_region(_tex, box, _src, Color(1, 1, 1, a))
+	else:
+		c.draw_rect(box, Color(DB.PAL.ink3, a))
+		var ch := (DB.person(unit) if DB.C.has(unit) else ("亡" if kind == "fall" else ("古" if kind == "item" else "?"))).substr(0, 1)
+		c.draw_string(DB.font_display, Vector2(box.position.x, box.position.y + box.size.y * 0.74), ch, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(box.size.y * 0.62), Color(_col, a))
+	var head := "[멸망]" if kind == "fall" else ("[속보]" if kind == "item" else "[긴급!]")
+	var hf := int(17.0 * u)
+	var f1 := DB.title_font(hf)
+	var x := r.position.x + 8.0 * u + P + 10.0 * u
+	var by := r.get_center().y + hf * 0.36
+	c.draw_string_outline(f1, Vector2(x, by), head, HORIZONTAL_ALIGNMENT_LEFT, -1, hf, int(5.0 * u), Color(0, 0, 0, 0.9 * a))
+	c.draw_string(f1, Vector2(x, by), head, HORIZONTAL_ALIGNMENT_LEFT, -1, hf, Color(RED.lerp(Color("#ff8a70"), 0.3), a))
+	x += f1.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, hf).x + 8.0 * u
+	var avail := r.end.x - 8.0 * u - x
+	var fit := _c_fit(avail)
+	_draw_row(c, Vector2(x, r.get_center().y + int(fit.fs) * 0.36), fit.row, int(fit.fs), a)
+	c.draw_set_transform(Vector2.ZERO)
+
+
+## 한 줄 글 —— 폭에 맞춰 글자를 줄이고(15 → 11), 그래도 길면 유저 이름을 …로
+func _c_fit(avail: float) -> Dictionary:
+	var u := _u
+	var gold: Color = DB.PAL.gold.lightened(0.15)
+	var nm: String = DB.C[unit].name if DB.C.has(unit) else unit
+	var nc: Color = _col.lightened(0.28)
+	var shown := who
+	var fs := int(15.0 * u)
+	var fmin := int(11.0 * u)
+	var row := []
+	while true:
+		if kind == "item":
+			row = [[shown, gold], [("이" if batchim(shown) else "가") + " 고대 아이템 ", DB.PAL.paper], ["「%s」" % tail, nc]]
+		elif kind == "fall":
+			row = [[shown, gold], ["의 나라가 무너졌다 · ", DB.PAL.paper], [tail, Color("#ff8a70")]]
+		elif tail != "":
+			row = [[shown, gold], ["의 ", DB.PAL.paper], [nm, nc], [("이" if batchim(nm) else "가") + " " + tail, DB.PAL.paper]]
+		else:
+			row = [[shown, gold], [("이" if batchim(shown) else "가") + " ", DB.PAL.paper], [nm, nc], [("을" if batchim(nm) else "를") + " 등용", DB.PAL.paper]]
+		if more > 0:
+			row.append([" 외 %d건" % more, Color(DB.PAL.paper, 0.75)])
+		fs = int(15.0 * u)
+		while fs > fmin and _row_w(row, fs) > avail:
+			fs -= 1
+		if _row_w(row, fs) <= avail or shown.length() <= 2:
+			break
+		shown = shown.substr(0, shown.length() - 2) + "…"
+	return {"row": row, "fs": fs}
 
 
 ## 둘째 줄 글을 조각(유저 · 조사 · 장수 · 조사)으로 —— 유저 금색 · 장수 등급색 · 나머지 종이색. 한 줄에 너비를 맞춰 글자를 줄이고,

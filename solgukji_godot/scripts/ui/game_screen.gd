@@ -6629,7 +6629,15 @@ func _next_urgent() -> void:
 		return
 	_urgent_busy = true
 	var e: Array = _urgents.pop_front()
+	# 12/2 사용자 의견: 알림이 너무 가린다 —— 뒤에 줄 선 등용 알림(멸망 · 아이템 · 수훈 연속 말고)은 하나로 합쳐 「… 외 N건」
+	var more := 0
+	if str(e[2]) == "" and str(e[3]) == "":
+		for x in _urgents.duplicate():
+			if str(x[2]) == "" and str(x[3]) == "":
+				_urgents.erase(x)
+				more += 1
 	var b: Control = UrgentBand.play(self, str(e[0]), str(e[1]), str(e[2]) if e.size() > 2 else "", str(e[3]) if e.size() > 3 else "")
+	b.set("more", more)
 	b.done.connect(_next_urgent)
 
 
