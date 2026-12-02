@@ -1825,11 +1825,12 @@ func heal_troop(d: Unit, ratio: float, who: String, src: Unit) -> void:
 		_give_moved(d)
 
 
-func heal_morale(d: Unit, amt: float, who: String, src: Unit) -> void:
+## flat —— 값을 그대로 준다 (12/3 카드 기술의 사기 회복 heal: pace 를 카드를 만들 때 값에 녹였다 —— DB.fold_sup_eff)
+func heal_morale(d: Unit, amt: float, who: String, src: Unit, flat := false) -> void:
 	if _no_ally(d) and src != d: return      # 여포 무쌍
 	if _kt != null and not d.kt.is_empty() and _kt.no_morale(d): return      # 11/27 키트 —— 사기가 회복되지 않는 동안 (오소기습)
 	var b := d.morale
-	d.morale = minf(MORALE_MAX, d.morale + amt * pace * _one)
+	d.morale = minf(MORALE_MAX, d.morale + (amt if flat else amt * pace * _one))
 	var g := d.morale - b
 	if src and g > 0:
 		src.heal += g
@@ -3672,7 +3673,7 @@ func _sk_apply(u: Unit, sk: Dictionary, foes: Array, allies: Array) -> Array:
 			if e.has("selfBuff"): add_buff(u, e.selfBuff, "sk:" + sk.n)
 			if e.has("heal"):      # 범용 사기 기술 (진두지휘 · 고함)
 				for t in allies:
-					if t.alive: _rally(t, e.heal, sk.n) if e.get("rally", false) else heal_morale(t, e.heal, sk.n, u)
+					if t.alive: _rally(t, e.heal, sk.n) if e.get("rally", false) else heal_morale(t, e.heal, sk.n, u, true)
 			if e.has("stance"): u.buffs.append({"stat": "counter", "amt": float(e.stance.amt), "dur": int(e.stance.dur)})
 			if e.has("allyBuff"):
 				for t in resolve_targets(e.allyBuff.tgt, foes, u, allies): add_buff(t, e.allyBuff, "sk:" + sk.n)
@@ -3692,7 +3693,7 @@ func _sk_apply(u: Unit, sk: Dictionary, foes: Array, allies: Array) -> Array:
 				if u.caps.has("모사") and rng.randf() < 0.30: inflict(u, t, "confuse", 1, 1)      # 봉인은 혼란으로 합쳤다
 			if e.has("heal"):
 				for t in allies:
-					if t.alive: _rally(t, e.heal, sk.n) if e.get("rally", false) else heal_morale(t, e.heal, sk.n, u)
+					if t.alive: _rally(t, e.heal, sk.n) if e.get("rally", false) else heal_morale(t, e.heal, sk.n, u, true)
 			if e.has("selfBuff"): add_buff(u, e.selfBuff, "sk:" + sk.n)
 			if e.has("tHeal"):
 				for t in allies:

@@ -4650,7 +4650,7 @@
       "tgt": "allyAll"
      }
     },
-    "psv": "moraleHeal"
+    "psv": null
    },
    "immortal",
    ""
@@ -5199,7 +5199,7 @@
       "tgt": "allyFront"
      }
     },
-    "psv": "moraleHeal"
+    "psv": null
    },
    "myth",
    "향낭"
@@ -5254,7 +5254,7 @@
       "dur": 2
      }
     },
-    "psv": "moraleHeal"
+    "psv": null
    },
    "myth",
    "청낭서"
@@ -8534,7 +8534,6 @@
   "intShield": "심지",
   "firstStrike": "선수",
   "allyDef": "비호",
-  "moraleHeal": "인망",
   "statusUp": "주술",
   "defBreak": "파계",
   "vanguard": "돌격",
@@ -8549,7 +8548,6 @@
   "intShield": "책략으로 받는 사기 감소 40% 경감",
   "firstStrike": "항상 선공에 가깝게 행동",
   "allyDef": "아군 전체 방어 +10%",
-  "moraleHeal": "일정 시간마다 아군 전체 사기 +2",
   "statusUp": "자신이 주는 사기 감소 +30%",
   "defBreak": "적 방어 20% 무시",
   "vanguard": "선봉·전군에서 공격 +15%",

@@ -260,7 +260,7 @@ static func sk_parts(k: String, sk: Dictionary) -> Array:
 		if e.has("tHeal"):
 			out.append({"t": "아군 병력 %s%% 회복" % _n1(float(e.tHeal) * pc * 100.0)})
 		if e.has("heal"):
-			out.append({"t": "아군 사기 +%d" % roundi(float(e.heal) * (1.0 if bool(e.get("rally", false)) else pc))})
+			out.append({"t": "아군 사기 +%d" % roundi(float(e.heal))})      # 12/3 pace 는 값에 녹아 있다 (DB.fold_sup_eff)
 		if e.has("cleanse"):
 			out.append({"t": "아군 상태이상 %d개 해제" % int(e.cleanse)})
 		if e.has("selfBuff"):

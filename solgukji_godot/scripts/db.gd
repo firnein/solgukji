@@ -2053,6 +2053,9 @@ func fold_sup_eff(c: Dictionary, e: Dictionary) -> void:
 		e["tHeal"] = float(e.tHeal) * h
 	if mo != 1.0 and e.has("morale"):
 		e["morale"] = float(e.morale) * mo
+	# 12/3 아군 사기 회복(heal, rally 아님) —— 전투가 곱하던 pace 를 카드 등급의 값(Battle.pace_for)으로 한 번 녹인다. 전투는 그대로 준다 (화면 = 실제)
+	if e.has("heal") and not bool(e.get("rally", false)):
+		e["heal"] = float(e.heal) * Battle.pace_for(float(c.get("tier", 5)))
 
 
 ## 고유기 —— 아군 효과의 병력 치료(heal), 타격 · 적 효과의 사기 타격(morale)
@@ -2859,7 +2862,7 @@ func skill_desc(c: Dictionary, sk = null) -> String:
 	if e.has("stance"): p.append("자신 반격 확률 (%s) +%s" % [sec_text(e.stance.dur, c.tier), pct.call(e.stance.amt)])
 	if e.has("status"): p.append("『%s』 %s" % [D.STATUS[e.status.k].n, sec_text(e.status.dur, c.tier)])
 	if e.has("tHeal"): p.append("아군 병력 %.1f%% 회복" % (e.tHeal * pc * 100))
-	if e.has("heal"): p.append("아군 전원 사기 +%d" % roundi(e.heal * (1.0 if e.get("rally", false) else pc)))
+	if e.has("heal"): p.append("아군 전원 사기 +%d" % roundi(e.heal))      # 12/3 rally 아닌 것도 값에 pace 가 녹아 있다 (fold_sup_eff)
 	if e.has("cleanse"): p.append("아군 상태이상 %d종 해제" % e.cleanse)
 	if e.has("spd"): p.append(buf.call("대상", "spd", e.spd))
 	if e.has("foeSpd"): p.append(buf.call("대상", "spd", e.foeSpd))
