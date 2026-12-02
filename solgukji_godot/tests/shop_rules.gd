@@ -1,6 +1,6 @@
 extends Node
 ## 유닛 판매 · 군량 상점 점검 (11/13 사용자) —— 실행: godot --headless --path . res://tests/shop_rules.tscn [-- --port=7831]
-## ⓪ 가격 표 —— 등급별 기본패 환산 값(평균 · 최소~최대) · 판매가(× Run.SELL_RATE) · 상점가. 같은 등급 최고 판매가 < 상점가 (팔고-사기 이득 없음)
+## ⓪ 가격 표 —— 등급별 기본패 환산 값(평균 · 최소~최대) · 판매가(등급마다 하나 —— 값 평균 × Run.SELL_RATE) · 상점가. 같은 등급 최고 판매가 < 상점가 (팔고-사기 이득 없음) · 재료를 사 조합해 팔아도 이득 없음
 ## ① 혼자 하기 Run —— 판매(손패 → 편성 순, 군량 +) · 구매(군량 −, 그 등급 장수 하나) · 군량 부족 · 기본패 판매 거부 · 저장(to_dict/from_dict)에 군량
 ## ② 가짜 서버로 Room —— 판매 켜짐: 아침 판매 · 구매 → 상태의 run.grain · 대전 준비(evening_prep)엔 거부(error) · 군량 부족은 toast 거부
 ##    판매 꺼짐: 판매 · 구매 모두 toast 거부(「꺼진 방」) · 방 정보 sell false · 옛 클라이언트(sell 없음) 방은 켜짐
@@ -56,10 +56,32 @@ func _prices() -> void:
 			if mx >= Run.shop_price(int(t)):
 				_fail("%s 최고 판매가 %d ≥ 상점가 %d (팔고-사기 이득)" % [name_, mx, Run.shop_price(int(t))])
 		print("| %s | %d | %.1f (%d~%d) | %.1f (%d~%d) | %s | %.2f |" % [name_, ks.size(), avg, vs.min(), vs.max(), pavg, ps.min(), ps.max(), shop, pavg / avg])
-	# 상점에서 산 장수를 재료로 조합해 위 등급을 팔아도 이득이 없어야 한다 —— 어느 장수든 판매가 < 그 값 (상점가는 값 평균 × 1.0 이상)
+	# 상점에서 산 장수를 재료로 조합해 팔아도 이득이 없어야 한다 —— 12/2 판매가가 등급마다 하나라 값이 낮은 장수는 판매가 ≥ 기본패 수일 수 있다.
+	# 그래서 재료를 군량으로 모으는 기대 값(그 장수가 나올 때까지 랜덤권을 사는 값)과 견준다: 판매가 < 그 값.
+	# (12/2 능통 = 고급 장흠 + 악진 —— 하한(랜덤권 4 × 2 = 8)은 판매가 11 보다 낮지만, 고급권 하나에서 둘 중 하나가 나올 확률이 2/27 이라 기대 이득은 장당 약 0.3 < 손해 2)
+	var memo := {}
 	for k in DB.C:
-		if Run.sellable(k) and Run.sell_price(k) >= Run.base_value(k):
-			_fail("%s 판매가가 값 이상" % k)
+		if Run.sellable(k) and Run.sell_price(k) >= _grain_cost(k, memo):
+			_fail("%s(%s) 판매가 %d ≥ 재료 군량 기대값 %.1f (조합-팔기 이득)" % [DB.C[k].name, k, Run.sell_price(k), _grain_cost(k, memo)])
+
+
+## 그 장수 한 장을 군량으로 얻는 기대 값 —— 상점 랜덤권(그 등급 장수 수만큼 사야 한 번 나온다)과 재료를 사 조합하는 길 중 싼 쪽. 못 사고 조합식도 없으면 무한
+func _grain_cost(k: String, memo: Dictionary) -> float:
+	if memo.has(k):
+		return memo[k]
+	memo[k] = INF      # 되돌이 막기
+	var t := int(DB.C[k].tier)
+	var best := INF
+	if t in Run.SHOP_TIERS and not DB.is_kiin(k):
+		best = float(Run.shop_price(t) * Run.pickable(t).filter(func(x): return str(DB.C[x].get("kind", "")) != "retired").size())
+	if t > 1 and DB.RECOF.has(k):
+		var s := 0.0
+		for m in DB.RECOF[k]:
+			if DB.C.has(str(m)):
+				s += _grain_cost(str(m), memo)
+		best = minf(best, s)
+	memo[k] = best
+	return best
 
 
 func _solo() -> void:

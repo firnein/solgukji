@@ -2506,8 +2506,9 @@ func pick(k: String) -> bool:
 # ───────── 유닛 판매 · 군량 상점 (11/13) ─────────
 ## 11/13 사용자: "유닛 판매 추가 (옵션 기본 true). 판매를 통해 군량으로 지급. 군량으로 전설 or 희귀 or 고급 랜덤권 구매".
 ## 값의 잣대 = 기본패 환산(재료를 끝까지 풀어 센 기본패 수 —— tests/supply_check 의 비용과 같다, 유니크 아이템은 세지 않는다).
-## 판매가 = 그 장수 값 × SELL_RATE (반올림, 고급 이상만), 상점가 = 그 등급 랜덤권으로 나올 수 있는 장수(pickable) 값의 평균 × SHOP_RATE (올림).
-## 같은 등급에서 가장 비싼 장수의 판매가도 상점가보다 낮아 팔고-사기를 되풀이해 이득을 볼 수 없다 (tests/shop_rules 가 확인).
+## 판매가 = 그 등급 판매 가능 장수(sellable) 값의 평균 × SELL_RATE (반올림, 고급 이상만 —— 기인은 기인끼리), 상점가 = 그 등급 랜덤권으로 나올 수 있는 장수(pickable) 값의 평균 × SHOP_RATE (올림).
+## 12/2 사용자: "같은 등급인데 판매 시 가격이 다른 애가 있음" —— 판매가는 장수마다가 아니라 등급마다 하나다.
+## 등급 판매가가 상점가보다 낮아 팔고-사기를 되풀이해 이득을 볼 수 없다 (tests/shop_rules 가 확인).
 ## 온라인은 방 옵션(Room.sell_on, 기본 켜짐)을 sell_on 으로 받는다 —— 꺼진 방은 판매 · 구매를 거부. 혼자 하기는 늘 켜짐.
 ## 명령 종류는 '징집 · 조합'(Room.FORM_CMDS 가 아님) —— 아침 · 전투를 다 본 뒤 기다리는 시간에 되고, 대전 준비 단계에는 안 된다
 const SELL_RATE := 0.45
@@ -2540,8 +2541,24 @@ static func sellable(k: String) -> bool:
 	return DB.C.has(k) and int(DB.C[k].tier) >= 3 and not DB.is_foe(k) and str(DB.C[k].get("kind", "")) != "retired"
 
 
+## 판매가 —— 등급마다 하나 (그 등급 판매 가능 장수 값의 평균 × SELL_RATE, 반올림). 기인은 등급과 상관없이 기인끼리 한 값
 static func sell_price(k: String) -> int:
-	return int(round(base_value(k) * SELL_RATE)) if sellable(k) else 0
+	if not sellable(k):
+		return 0
+	var kiin := DB.is_kiin(k)
+	var t := int(DB.C[k].tier)
+	var key := "sell_kiin" if kiin else "sell%d" % t
+	if _val_cache.has(key):
+		return int(_val_cache[key])
+	var s := 0.0
+	var n := 0
+	for x in DB.C:
+		if sellable(x) and DB.is_kiin(x) == kiin and (kiin or int(DB.C[x].tier) == t):
+			s += base_value(x)
+			n += 1
+	var p := int(round(s / maxf(1.0, n) * SELL_RATE))
+	_val_cache[key] = p
+	return p
 
 
 ## 상점 랜덤권 값 —— 그 등급 랜덤권으로 나올 수 있는 장수 값의 평균 × SHOP_RATE (올림)
