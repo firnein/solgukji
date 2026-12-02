@@ -98,10 +98,12 @@ var death_n := 0              # 11/12 장수 사망룰 —— 판 시작 때 죽
 var claims := {}              # 선점 기록: 장수 id -> 먼저 등용한 자리 이름 (그 사람이 멸망 · 퇴장해도 풀지 않는다 —— 단순하게)
 var dead_units := []          # 사망한 장수 id (시작 때 정하고 고정)
 var hp_mul := 1.0             # 11/26 패배 민심 피해 배율 (HP_OPTIONS)
+var quest_on := true          # 12/3 사용자: "온라인대전에서 토벌 없는 옵션" —— 방 옵션 「토벌 없음」(create 의 noquest = true)이면 false. 점심(토벌) 단계가 없고,
+                              # 토벌이 끝나던 시점(아침 끝)에 사람 자리마다 Run.quest_auto_win(보통 토벌 승리와 같은 보상). 봇 장부 · 봇 토벌 실패는 그대로
 var sell_on := true           # 11/13 유닛 판매 · 군량 상점 (기본 켜짐) —— 사람 자리의 Run.sell_on 으로 넣는다. 꺼진 방은 sell · buy 를 거부
 
 
-func _init(srv, room_code: String, m: String, n_seats = SEATS, claim = true, deaths = 0, sell = true, hp = 1.0) -> void:
+func _init(srv, room_code: String, m: String, n_seats = SEATS, claim = true, deaths = 0, sell = true, hp = 1.0, noquest = false) -> void:
 	server = srv
 	code = room_code
 	mode = m if MODES.has(m) else "fast"
@@ -110,6 +112,7 @@ func _init(srv, room_code: String, m: String, n_seats = SEATS, claim = true, dea
 	death_n = valid_deaths(deaths)
 	sell_on = not (typeof(sell) == TYPE_BOOL and not sell)      # 없거나 이상하면 켜짐 (옛 클라이언트가 만든 방도 판매 켜짐)
 	hp_mul = valid_hp(hp)
+	quest_on = not (typeof(noquest) == TYPE_BOOL and noquest)      # 참(true)일 때만 토벌 없음 —— 없거나 이상하면(옛 클라이언트) 토벌 있음
 	rng.randomize()
 
 
@@ -143,6 +146,11 @@ static func now() -> float:
 ## 이 일차(0 = 1일차)에 점심(토벌) 단계가 있나 —— 1~3일차만 (11/11)
 static func has_noon(day_i: int) -> bool:
 	return Run.online_noon(day_i)
+
+
+## 이 방의 오늘(day) 점심(토벌) 단계가 있나 —— 일차 규칙(has_noon) + 방 옵션 「토벌 없음」
+func noon_today() -> bool:
+	return quest_on and has_noon(day)
 
 
 ## 단계 길이(초) —— 토벌이 없는 날(4일차~)의 준비(morning) · 대전 준비(evening_prep)는 절반 (MODES 의 morning2 · prep2, 11/12 사용자). 점심 · 저녁은 그대로
@@ -335,9 +343,9 @@ func info(i: int) -> Dictionary:
 	return {"code": code, "mode": mode, "max": max_seats, "mode_n": MODES[mode].n, "started": started, "stage": stage, "stage_no": stage_no,
 		"stage_n": STAGE_N.get(stage, stage), "remain": maxf(0.0, stage_end - now()), "stage_len": stage_len_now, "prep": stage_len(mode, "evening_prep", day) > 0.0, "noon_end": noon_end_sent and day == Run.ONLINE_NOON_DAYS and phase == 0 and stage == "morning", "day": day, "phase": phase,
 		"day_no": day_no(), "you": i, "host": i >= 0 and seats[i].human and seats[i].peer == host, "seats": ss, "foe": me,
-		"noon": has_noon(day), "act": i >= 0 and can_cmd(i),
+		"noon": noon_today(), "act": i >= 0 and can_cmd(i),
 		"act_draw": cmd_block(i, "forge") == "", "act_form": cmd_block(i, "place") == "", "why_draw": cmd_block(i, "forge"), "why_form": cmd_block(i, "place"), "act_plan": cmd_block(i, "set_plan") == "", "why_plan": cmd_block(i, "set_plan"), "alone": alone, "tour_round": -1, "winner": winner, "quick": QUICK_MSGS, "emote_n": EMOTE_N,
-		"claim": claim_on, "deaths": death_n, "dead_units": dead_units, "dead_myth": dead_myths(), "sell": sell_on, "hp": hp_mul, "gacha": true, "kit": true}      # kit —— 11/27 이 서버는 키트 강화(kit_up · 전공)를 안다 (옛 서버에는 없어 화면이 강화 버튼을 숨긴다)
+		"claim": claim_on, "deaths": death_n, "dead_units": dead_units, "dead_myth": dead_myths(), "sell": sell_on, "hp": hp_mul, "noquest": not quest_on, "gacha": true, "kit": true}      # kit —— 11/27 이 서버는 키트 강화(kit_up · 전공)를 안다 (옛 서버에는 없어 화면이 강화 버튼을 숨긴다)
 
 
 func push_lobby() -> void:
@@ -375,6 +383,7 @@ func start() -> void:
 		r.mp = true
 		r.sell_on = sell_on
 		r.hp_rule = hp_mul
+		r.quest_on = quest_on
 		s.run = r
 		# Bind a stable seat index: binding its Dictionary retains the Run itself
 		# through s.run and creates a cycle that survives room deletion.
@@ -843,6 +852,19 @@ func _end_morning() -> void:
 	for s in humans():
 		if not s.dead:
 			_fill(s)
+	if has_noon(day) and not quest_on:
+		# 12/3 사용자: 「토벌 없음」 방 —— 점심 단계 없이 바로 저녁 준비. "토벌 없이도 보상은 똑같이" —— 토벌이 끝나던 지금, 보통 토벌을 이긴 것과 같은 보상 (held → 다음 아침 지급)
+		for s in seats:
+			s.battles = []
+		for s in humans():
+			if s.dead or s.run == null:
+				continue
+			s.run.quest_auto_win()
+			if rlog != null:
+				rlog.reward(_idx(s), s.run)
+		_bot_quest_strikes()
+		_begin_evening()
+		return
 	if not has_noon(day):
 		# 11/11 사용자: 4일차~ 는 토벌이 없다 —— 점심 단계 없이 바로 저녁 준비(상대 정하기). 봇의 토벌 실패(strikes)만 그대로 센다 (봇 성장 곡선 불변)
 		for s in seats:

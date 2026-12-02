@@ -63,6 +63,9 @@ var hp := HP_MAX
 ## 11/26 사용자: "민심 배율도 옵션으로, 온라인에서" —— 방 옵션(Room.hp_mul · ×0.5 / ×1 / ×1.5 / ×2). 패배 민심 피해 전체에 곱한다 (토벌 · 대전 · 봇 모두).
 ## 서버가 판 시작 때 넣는다. 혼자 하기는 늘 1.0
 var hp_rule := 1.0
+## 12/3 사용자: "온라인대전에서 토벌 없는 옵션" —— 방 옵션 「토벌 없음」이면 false. 서버가 판 시작 때 넣는다 (혼자 하기 · 옛 저장은 늘 true).
+## 꺼진 판은 점심(토벌) 단계가 없고, 토벌이 끝나던 시점(아침 끝)에 quest_auto_win 으로 '보통 토벌 승리'와 같은 보상을 받는다
+var quest_on := true
 
 
 ## 가속 배율 —— 4일차(day 3)부터 매일 ×HP_LATE_MUL (3일차까지 1.0)
@@ -1816,7 +1819,7 @@ static var QUEST_HARD_MORALE := 1.15     # 적 사기 배율
 
 ## 지금 토벌 난이도를 고를 수 있나 —— 이번 페이즈 토벌이 아직 남았고(온라인은 토벌이 있는 일차만) 전투 중이 아닐 때
 func quest_open() -> bool:
-	return over == null and battle == null and not quest_done and not is_tour_phase() and (not mp or online_noon(day))
+	return over == null and battle == null and not quest_done and not is_tour_phase() and (not mp or (quest_on and online_noon(day)))
 
 
 func set_quest_hard(on) -> bool:
@@ -1884,6 +1887,19 @@ func start_quest() -> Dictionary:
 	if quest_hard:
 		battle["hard"] = true
 	return battle
+
+
+## 12/3 사용자: "토벌 없이도 보상은 똑같이 받아야함" —— 「토벌 없음」 방에서 토벌이 끝나던 시점에 부른다.
+## 보통 토벌을 이긴 것과 똑같이 정산한다 (_finish_battle 의 quest 길 그대로: 토벌 선택권 · 기본패 · 온라인 고정 보너스 · 전리품 장비 · 전공 · 기인 승리 효과).
+## 험지는 고를 수 없으니 험지 보상은 없고, 전투가 없으니 약탈 군량(군략)도 없다. 온라인이면 finish_battle 이 held 로 옮겨 다음 아침에 준다 (진짜 토벌과 같은 때)
+func quest_auto_win() -> void:
+	if quest_done or over != null or battle != null:
+		return
+	quest_hard = false
+	battle = {"kind": "quest", "a": {}, "b": {}, "seed": 0, "title": "토벌 · %s (토벌 없음 —— 승리 처리)" % quest_name(), "foe": quest_name(), "pv": 0, "inputs": [], "auto": true}
+	finish_battle({"win": true, "draw": false, "left": 0, "eLeft": 0, "turns": 0, "mvp": null, "roster": []})
+	if last_spoil != null:
+		last_spoil["auto"] = true
 
 
 func start_pvp() -> Dictionary:
@@ -2783,7 +2799,7 @@ func command(m: String, a: Array):
 
 const _KEYS := ["day", "phase", "inv", "bag", "board", "equip", "equip2", "gacha_pity", "last_gacha", "form", "tac", "drawn", "picked", "granted",
 	"quest_done", "quest_hard", "pvp_done", "tickets", "strikes", "hp", "last_hp_loss", "last_draw", "last_item", "uniq_offer", "uniq_rerolled", "uniq_rerolls", "uniq_deck", "uniq_avoid", "uniq_seen", "myth_made", "kiin_made", "last_spoil",
-	"my_w", "my_l", "streak", "news", "news_seq", "bots", "over", "battle", "last_result", "mp", "held", "locked", "grain", "sell_on", "hp_rule",
+	"my_w", "my_l", "streak", "news", "news_seq", "bots", "over", "battle", "last_result", "mp", "held", "locked", "grain", "sell_on", "hp_rule", "quest_on",
 	"tk_hand", "tk_plan", "tk_offer", "tk_hist", "tk_perm", "tk_more", "tk_reroll", "tk_draw", "tk_rolls", "rs_offer", "rs_done", "merit", "kit"]
 
 
@@ -2809,7 +2825,8 @@ func from_dict(d: Dictionary) -> void:
 	if not d.has("equip2") or equip2.size() != 9:      # 예전 저장 · 옛 서버 —— 갑옷 칸 없음
 		equip2 = _nine()
 	sell_on = bool(d.get("sell_on", true))
-	hp_rule = float(d.get("hp_rule", 1.0))      # 옛 저장 · 옛 서버 —— 1.0
+	hp_rule = float(d.get("hp_rule", 1.0))
+	quest_on = not (d.get("quest_on") is bool and not d.quest_on)      # 12/3 「토벌 없음」 —— 옛 저장 · 옛 서버는 켜짐      # 옛 저장 · 옛 서버 —— 1.0
 	merit = int(d.get("merit", 0)) if (d.get("merit") is int or d.get("merit") is float) else 0      # 11/27 전공 —— 옛 저장 · 옛 서버는 0
 	_uniq_load(d)
 	kit = Kit.norm(d.get("kit"))      # 11/27 키트 강화 —— 옛 저장 · 옛 서버는 빈 것, 옛 형식(칸 → 강화 배열)은 새 형식(강화한 칸 목록)으로, 모르는 카드 · 칸은 버린다
