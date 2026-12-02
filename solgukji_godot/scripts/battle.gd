@@ -372,10 +372,10 @@ var stats := {"dmg": 0.0, "ult_dmg": 0.0, "sk_dmg": 0.0, "sk_n": 0, "blocked": 0
 	"mu_n": 0, "mu_cut": 0.0, "share_n": 0, "share_dmg": 0.0}      # 11/10 기인 교변(불리한 상성 −) · 서서(분담) 발동 횟수 · 줄인 / 나눈 병력
 var _oath_used := {"A": false, "B": false}
 ## 11/4 연출 점검 —— 승부가 갈린 뒤 평타만 30초 넘게 이어지던 '정리 시간'을 끊는다.
-## 총붕괴: 한쪽이 부대 5/9 이상을 잃거나 병력이 처음의 30% 아래면 남은 부대 사기가 초마다 크게 깎여 줄줄이 무너진다.
+## 총붕괴: 한쪽 병력이 처음의 20% 아래이고 적 병력의 35%에도 못 미치면 남은 부대 사기가 초마다 크게 깎여 줄줄이 무너진다.
 ## 결전: 45초가 넘으면 양군 사기 회복이 멈추고 조금씩 깎인다 —— 약한 쪽부터 무너진다.
-const COLLAPSE_TROOPS := 0.3    # 남은 병력이 처음의 이 비율 아래이고
-const COLLAPSE_VS_FOE := 0.5    # 적 병력의 이 비율에도 못 미치면 총붕괴 (부대 수는 보지 않는다 —— 신화 한 부대가 군세의 반일 수 있다)
+const COLLAPSE_TROOPS := 0.2    # 12/3 사용자: 더 까다롭게 (0.3 → 0.2) —— 남은 병력이 처음의 이 비율 아래이고
+const COLLAPSE_VS_FOE := 0.35   # 12/3 사용자: 더 까다롭게 (0.5 → 0.35) —— 적 병력의 이 비율에도 못 미치면 총붕괴 (부대 수는 보지 않는다 —— 신화 한 부대가 군세의 반일 수 있다)
 const COLLAPSE_MORALE := 45.0   # 한 턴(period)마다 깎이는 사기
 const COLLAPSE_ROUT := 3.0      # 총붕괴 진영의 패주 확률 배율
 const COLLAPSE_HOLD_TIER := 7   # 이 등급부터(불멸 · 신화)는 총붕괴에 휩쓸리지 않는다 —— 9부대 중 신화 하나가 남아도 버틴다
@@ -725,7 +725,6 @@ func eff(u: Unit, stat: String) -> float:
 	for b in u.buffs:
 		var bs = b.stat
 		if bs == stat or (is_atk and bs == "int"): v *= (1 + b.amt)      # S(b.stat) == stat 와 같다 (int 는 atk 의 옛 이름)
-	if is_atk: v *= (0.4 + 0.6 * (u.troops / u.max))
 	if not u.sga.is_empty(): v *= maxf(0.2, 1.0 + float(u.sga.get(stat, 0.0)))      # 11/19 장수 개성 오라 (sig_rt)
 	v *= morale_mul(u)               # 사기 —— 모든 능력치에 (2026-10-30 사용자 결정)
 	if aura_enabled and not _myths.is_empty():
@@ -3122,7 +3121,7 @@ func _check_collapse(frac: float) -> void:
 		if _collapsed[_foe(cp)]:
 			continue
 		# 11/4 사용자: 부대 수가 아니라 병력(군세)으로 —— 신화 한 부대가 남아 전황을 뒤집을 수 있으면 붕괴가 아니다.
-		# 남은 병력이 처음의 30% 아래이고, 적 병력의 절반에도 못 미칠 때만
+		# 남은 병력이 처음의 20% 아래이고, 적 병력의 35%에도 못 미칠 때만
 		var total := 0
 		var tr := 0.0
 		var foe_tr := 0.0
