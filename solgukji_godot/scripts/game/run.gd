@@ -1891,12 +1891,13 @@ func start_quest() -> Dictionary:
 
 ## 12/3 사용자: "토벌 없이도 보상은 똑같이 받아야함" —— 「토벌 없음」 방에서 토벌이 끝나던 시점에 부른다.
 ## 보통 토벌을 이긴 것과 똑같이 정산한다 (_finish_battle 의 quest 길 그대로: 토벌 선택권 · 기본패 · 온라인 고정 보너스 · 전리품 장비 · 전공 · 기인 승리 효과).
-## 험지는 고를 수 없으니 험지 보상은 없고, 전투가 없으니 약탈 군량(군략)도 없다. 온라인이면 finish_battle 이 held 로 옮겨 다음 아침에 준다 (진짜 토벌과 같은 때)
+## 12/3 사용자 "험지 돌파도 넣어줘": 험지 돌파 보상은 보통 승리 보상 위에 '추가'되는 구조라(_finish_battle 의 bt.hard) 험지 돌파 승리로 정산한다 —— 둘 다 받는다.
+## 전투가 없으니 약탈 군량(군략)은 없다. 온라인이면 finish_battle 이 held 로 옮겨 다음 아침에 준다 (진짜 토벌과 같은 때)
 func quest_auto_win() -> void:
 	if quest_done or over != null or battle != null:
 		return
 	quest_hard = false
-	battle = {"kind": "quest", "a": {}, "b": {}, "seed": 0, "title": "토벌 · %s (토벌 없음 —— 승리 처리)" % quest_name(), "foe": quest_name(), "pv": 0, "inputs": [], "auto": true}
+	battle = {"kind": "quest", "a": {}, "b": {}, "seed": 0, "title": "토벌 · %s (토벌 없음 —— 승리 처리)" % quest_name(), "foe": quest_name(), "pv": 0, "inputs": [], "auto": true, "hard": true}
 	finish_battle({"win": true, "draw": false, "left": 0, "eLeft": 0, "turns": 0, "mvp": null, "roster": []})
 	if last_spoil != null:
 		last_spoil["auto"] = true

@@ -72,6 +72,9 @@ func _ready() -> void:
 	var uh: Dictionary = u.held
 	ok(u.quest_done and int(uh.get("merit", 0)) == Run.MERIT_QUEST_WIN and _sum(uh.get("bag", {})) == 1, "quest_auto_win 단독 —— 전공 +1 · 장비 1점")
 	ok(_sum(uh.get("inv", {})) >= int(DB.D.QUEST_BASE[0]) + int(Run.quest_bonus({}, 0, true).base) and _sum(uh.get("tickets", {})) >= want_tk, "quest_auto_win 단독 —— 기본패 %d · 선택권 %d" % [_sum(uh.get("inv", {})), _sum(uh.get("tickets", {}))])
+	var hard_t := u.quest_hard_tier()
+	var want_u := want_tk + 1
+	ok(_sum(uh.get("tickets", {})) >= want_u and int(u.last_spoil.get("hard_tier", -1)) == hard_t, "험지 돌파 선택권(%d등급) 포함 —— 선택권 %d ≥ %d" % [hard_t, _sum(uh.get("tickets", {})), want_u])
 	ok(u.last_spoil != null and bool(u.last_spoil.get("auto", false)) and bool(u.last_spoil.get("held", false)), "last_spoil.auto · held(아침 지급)")
 	ok(u.hp == Run.HP_MAX and u.inv.is_empty() == u.inv.is_empty(), "민심 그대로")
 	u.quest_auto_win()
