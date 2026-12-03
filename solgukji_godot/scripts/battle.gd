@@ -686,53 +686,83 @@ func _gear(cid: String, e) -> Array:
 
 # ───────── 실효 수치 ─────────
 
+## 12/3 사용자 "조합 증폭 줄여줘" —— 한 장수에게 겹치는 증폭(줄 · 자리 · 특기 · 장비 · 연대 · 병종 연대 · 버프 · 개성 오라 · 위세 · 패업)을
+## 곱(Π(1+a))이 아니라 합(1 + Σa)으로 더한다 (amp_add). 줄이는 쪽(1 미만)은 그대로 곱한다. 사기 배율 · 카드 기본 수치(신화 배율)는 따로 곱.
+## 합에는 상한 amp_cap (음수 = 없음). 화면 능력치도 이 eff() 하나를 쓴다 —— 보이는 수치 = 실제
+static var amp_add := true
+static var amp_cap := 1.0      # 12/3 H3 41대진 × 12시드 비교: 합 + 상한 +100% 가 전승 대진 · 민감도를 가장 고르게 낮췄다
+static var amp_soft := 0.0
+var _up := 0.0
+var _dn := 1.0
+
+func _ad(f: float) -> void:
+	if f >= 1.0 and amp_add:
+		_up += f - 1.0
+	else:
+		_dn *= f
+
+
 func eff(u: Unit, stat: String) -> float:
 	# 11/15 성능: 실시간 엔진이 틱마다 부대 수 × 2 번(이동 속도 · 행동 간격) 부른다 —— 쓰지 않는 조회(줄 배율 · 선호 대열 표)를 건너뛰고
-	# 선호 대열(zone)은 부대마다 한 번만 찾는다. 곱하는 값 · 순서는 그대로라 결과는 같다
+	# 선호 대열(zone)은 부대마다 한 번만 찾는다
 	stat = S(stat)      # 11/6 #15 int → atk
 	var c := u.c
 	var v: float = c[stat]
 	var is_atk := stat == "atk"
-	if c.tier >= 8 and stat != "spd": v *= myth_power      # 11/2 사용자: 신화 한 장이 불멸 · 초월보다 확실히 세게
+	var su := _up
+	var sd := _dn
+	_up = 0.0
+	_dn = 1.0
+	if c.tier >= 8 and stat != "spd": v *= myth_power      # 11/2 사용자: 신화 한 장이 불멸 · 초월보다 확실히 세게 (카드 기본 수치 —— 합에 넣지 않는다)
 	if is_atk:
 		var lm: Dictionary = DB.D.LINE[u.line]
-		v *= (lm.int if INT_TAG.has(c.tag) else lm.atk)      # 책략계는 예전 책략 줄 배율(뒤에서 세다)
-		if mv(u, "front_atk") != 0.0 and _is_front(u): v *= 1 + mv(u, "front_atk")
-		if mv(u, "back_int") != 0.0 and _is_back(u): v *= 1 + mv(u, "back_int")
+		_ad(lm.int if INT_TAG.has(c.tag) else lm.atk)      # 책략계는 예전 책략 줄 배율(뒤에서 세다)
+		if mv(u, "front_atk") != 0.0 and _is_front(u): _ad(1 + mv(u, "front_atk"))
+		if mv(u, "back_int") != 0.0 and _is_back(u): _ad(1 + mv(u, "back_int"))
 	elif stat == "def":
-		v *= DB.D.LINE[u.line].def
-		if tac != null: v *= tac.def_mul(u)      # 11/15 군략 —— 방어 + · 적 방어 −
-	v *= 1 + mv(u, stat)
+		_ad(DB.D.LINE[u.line].def)
+		if tac != null: _ad(tac.def_mul(u))      # 11/15 군략 —— 방어 + · 적 방어 −
+	var m0 := mv(u, stat)
+	if m0 != 0.0: _ad(1 + m0)
 	if is_atk:
-		if u.troops < u.max * 0.5: v *= 1 + mv(u, "low_atk")
-		v *= 1 + mv(u, "avenge") * u.avenge_n
+		if u.troops < u.max * 0.5:
+			var la := mv(u, "low_atk")
+			if la != 0.0: _ad(1 + la)
+		if u.avenge_n > 0: _ad(1 + mv(u, "avenge") * u.avenge_n)
 	var zone = _zone_of.get(u)
 	if zone == null:
 		zone = DB.aff_of(c.tag, u.line, u.side)
 		_zone_of[u] = zone
-	if zone == "pref": v *= _sm(DB.aff_mod(c.tag, "pref"), stat)      # 11/28 병종 배율을 끄면 모든 병종이 같은 값 (DB.AFF_FLAT)
-	elif zone == "bad": v *= _sm(DB.aff_mod(c.tag, "bad"), stat)
+	if zone == "pref": _ad(_sm(DB.aff_mod(c.tag, "pref"), stat))      # 11/28 병종 배율을 끄면 모든 병종이 같은 값 (DB.AFF_FLAT)
+	elif zone == "bad": _ad(_sm(DB.aff_mod(c.tag, "bad"), stat))
 	if u.item != null or u.item2 != null:
 		for iid in [u.item, u.item2]:
 			if iid:
 				var it: Dictionary = DB.IT[iid]
 				var amp := MYTH_AMP if _sig_item(u, iid) else 1.0
-				if S(it.pri) == stat: v *= (1 + it.pa * amp)
-				if S(it.sec) == stat: v *= (1 + it.sa * amp)
-	if is_atk: v *= u.syn_atk
-	elif stat == "spd": v *= u.syn_spd * _flood_slow(u)
-	if u.ts and S(u.ts.stat) == stat: v *= (1 + u.ts.v)
+				if S(it.pri) == stat: _ad(1 + it.pa * amp)
+				if S(it.sec) == stat: _ad(1 + it.sa * amp)
+	if is_atk: _ad(u.syn_atk)
+	elif stat == "spd":
+		_ad(u.syn_spd)
+		_ad(_flood_slow(u))
+	if u.ts and S(u.ts.stat) == stat: _ad(1 + u.ts.v)
 	for b in u.buffs:
 		var bs = b.stat
-		if bs == stat or (is_atk and bs == "int"): v *= (1 + b.amt)      # S(b.stat) == stat 와 같다 (int 는 atk 의 옛 이름)
-	if not u.sga.is_empty(): v *= maxf(0.2, 1.0 + float(u.sga.get(stat, 0.0)))      # 11/19 장수 개성 오라 (sig_rt)
-	v *= morale_mul(u)               # 사기 —— 모든 능력치에 (2026-10-30 사용자 결정)
+		if bs == stat or (is_atk and bs == "int"): _ad(1 + b.amt)      # S(b.stat) == stat 와 같다 (int 는 atk 의 옛 이름)
+	if not u.sga.is_empty(): _ad(maxf(0.2, 1.0 + float(u.sga.get(stat, 0.0))))      # 11/19 장수 개성 오라 (sig_rt)
 	if aura_enabled and not _myths.is_empty():
-		v *= _aura_mul(u, stat)
+		_aura_add(u, stat)
 	if u.strat_aura > 0.0 and stat == "def":
-		v *= 1.0 + STRAT_AURA_DEF * u.strat_aura
+		_ad(1.0 + STRAT_AURA_DEF * u.strat_aura)
 	if stat == "atk" and not _paeup.is_empty():
-		v *= _paeup_atk(u)      # 손권 제왕술 · 여포 무쌍
+		_ad(_paeup_atk(u))      # 손권 제왕술 · 여포 무쌍
+	var up := _up if amp_cap < 0.0 else minf(_up, amp_cap)
+	if amp_soft > 0.0: up = up / (1.0 + up / amp_soft)      # 부드러운 상한 (줄어드는 이득)
+	v *= (1.0 + up) * _dn
+	_up = su
+	_dn = sd
+	v *= morale_mul(u)               # 사기 —— 모든 능력치에 (2026-10-30 사용자 결정) · 합과 따로 곱한다
 	v -= u.cut.get(stat, 0.0) + u.cut.get(STAT_INV.get(stat, "_"), 0.0)        # 위축 · 산란 · 파갑 —— 0 까지
 	return maxf(1, v)
 
@@ -1115,7 +1145,7 @@ static func _sv_m(d: Dictionary, k: String) -> float:
 ## (_myths 순서 그대로. 빠지는 장수는 곱이 정확히 ×1.0 이라 결과가 한 비트도 달라지지 않는다). _myths 는 전투 준비 때 한 번 채워진다
 var _myth_k := {}             # 능력치 -> 위세 장수들
 var _myth_n := -1
-func _aura_mul(u: Unit, stat: String) -> float:
+func _aura_add(u: Unit, stat: String) -> void:      # 12/3 위세 장수마다 _ad (합 · 감소는 곱)
 	if _myth_n != _myths.size():
 		_myth_k.clear()
 		_myth_n = _myths.size()
@@ -1127,7 +1157,6 @@ func _aura_mul(u: Unit, stat: String) -> float:
 			if (a0.has("ally") and _sv(a0.ally, stat) != 0.0) or (a0.has("foe") and _sv(a0.foe, stat) != 0.0):
 				lst.append(mu)
 		_myth_k[stat] = lst
-	var m := 1.0
 	var half_on: bool = _kiin_u.has("aura_half")      # 노숙이 없는 판은 찾지 않는다
 	for mu in lst:
 		if not mu.alive:
@@ -1137,10 +1166,9 @@ func _aura_mul(u: Unit, stat: String) -> float:
 		var h := 0.5 if (half_on and _kv(_foe(mc), "aura_half")) else 1.0      # 연합 노숙 —— 적 위세 절반
 		if mc == u.camp:
 			if a.has("ally") and not _no_ally(u) and _aura_on(mu, a, u):
-				m *= 1.0 + _sv(a.ally, stat) * h
+				_ad(1.0 + _sv(a.ally, stat) * h)
 		elif a.has("foe") and _aura_foe_on(a, u):
-			m *= 1.0 + _sv(a.foe, stat) * h
-	return m
+			_ad(1.0 + _sv(a.foe, stat) * h)
 
 
 ## 위세가 이 아군에게 닿는가 —— to: all · front · back · fac · rel · low · tag (11/2 (6))
