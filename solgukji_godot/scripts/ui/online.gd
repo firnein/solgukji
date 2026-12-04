@@ -68,7 +68,7 @@ var _pick_max := Room.SEATS       # 방 만들기의 총 인원 —— 11/27 부
 var _pick_claim := true           # 11/12 장수 선점제 (기본 켜짐) —— create 의 claim
 var _pick_sell := true            # 11/13 유닛 판매 · 군량 상점 (기본 켜짐) —— create 의 sell
 var _pick_noquest := false       # 12/3 사용자: "온라인대전에서 토벌 없는 옵션" (기본 끔 = 토벌 있음) —— create 의 noquest
-var _pick_hp := 1.0               # 11/26 패배 민심 피해 배율 (Room.HP_OPTIONS) —— create 의 hp
+var _pick_hp := 0.5               # 11/26 패배 민심 피해 배율 (Room.HP_OPTIONS) —— create 의 hp · 12/4 사용자: 기본 ×1 → ×0.5
 var _pick_deaths := 0             # 11/12 장수 사망룰 인원 (0 = 끔 · 3 · 5 · 10) —— create 의 deaths
 var _intro_room := ""             # 규칙 안내(선점제 팝업 · 사망 연출)를 띄운 방 코드 —— 한 판에 한 번
 var dev_max := 8                  # 점검용 —— 가짜 방의 총 인원 (--gseats=4)
@@ -694,7 +694,7 @@ func _fill_seat_pick(box: Control) -> void:
 	_room_option(box, "유닛 판매", "장수를 팔아 받은 군량으로 랜덤권을 삽니다.", toggle, "1" if _pick_sell else "0", func(k: String):
 		_pick_sell = k == "1"
 		_fill_seat_pick(box))
-	# 11/26 사용자: "민심 배율도 옵션으로, 온라인에서" —— 패배 민심 피해 배율 (기본 ×1)
+	# 11/26 사용자: "민심 배율도 옵션으로, 온라인에서" —— 패배 민심 피해 배율 (12/4 기본 ×0.5)
 	var hl := []
 	for o in Room.HP_OPTIONS:
 		hl.append([str(o), "×%s" % str(o).trim_suffix(".0")])
@@ -1598,7 +1598,7 @@ func rules_text() -> String:
 		out += " · 장수 사망 %d명" % int(room.deaths)
 	if room.has("sell"):      # 11/13 옛 서버는 sell 이 없다 —— 말하지 않는다
 		out += " · 유닛 판매" if bool(room.sell) else " · 판매 없음"
-	if not is_equal_approx(float(room.get("hp", 1.0)), 1.0):      # 11/26 민심 피해 배율 —— 기본(×1)이면 말하지 않는다
+	if room.has("hp"):      # 11/26 민심 피해 배율 —— 12/4 기본이 ×0.5 로 바뀌어 늘 보인다 (옛 서버는 hp 가 없다)
 		out += " · 민심 피해 ×%s" % str(float(room.hp)).trim_suffix(".0")
 	if bool(room.get("noquest", false)):      # 12/3 토벌 없음 —— 옛 서버는 noquest 가 없다 (토벌 있음)
 		out += " · 토벌 없음"
