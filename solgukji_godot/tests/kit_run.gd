@@ -48,13 +48,13 @@ func _ready() -> void:
 	PlayLog.enabled = false
 	Run.dev_immortal = true
 	Kit.low = false      # 11/29 낮은 등급 자동 키트(Kit.LOW_ON)를 끈다 —— 이 점검은 신화 강화 흐름과 「키트가 아닌 장수」 비교를 본다 (자동 키트는 tests/lowkit_check)
-	var myths: Array = DB.C.keys().filter(func(k): return Kit.on(k))
+	var myths: Array = DB.C.keys().filter(func(k): return Kit.on(k) and int(DB.C[k].tier) >= Kit.UP_TIER and not DB.is_kiin(k))      # 12/4 불멸 · 초월 · 기인도 강화(값이 다르다) —— 이 점검은 신화 값 4 → 6 흐름 (나머지 등급은 tests/merit_spend)
 	myths.sort()
 	ok(myths.size() >= 2, "키트 장수(신화) %d명 —— %s" % [myths.size(), " · ".join(myths.map(func(k): return str(DB.C[k].name)))])
 	if myths.size() < 2:
 		get_tree().quit(1)
 		return
-	var no_cell: Array = myths.filter(func(k): return Kit.SLOTS.any(func(sl): return Kit.cell(k, sl).is_empty() or str(Kit.cell(k, sl).get("up", {}).get("n", "")) == ""))
+	var no_cell: Array = myths.filter(func(k): return Kit.SLOTS.any(func(sl): return Kit.cell(k, sl).is_empty() or (str(Kit.cell(k, sl).get("up", {}).get("n", "")) == "" and not ("%s.%s" % [k, sl]) in ["c159.p", "s11.p"])))      # 12/3 원소 · 장소 P 강화는 일부러 지웠다
 	ok(no_cell.is_empty(), "키트 장수 모두 다섯 칸의 글 · 강화 글이 있다 (data/kit.json) %s" % str(no_cell))
 	var ma: String = myths[0]
 	var mb: String = myths[1]

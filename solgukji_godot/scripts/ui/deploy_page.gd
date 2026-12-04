@@ -678,7 +678,7 @@ var _boxes := {}              # 편성 칸 번호 -> SlotBox (build 때마다 �
 func kit_slot_tip(i: int) -> String:
 	var run: Run = gs.run
 	var k = run.board[i] if i >= 0 and i < run.board.size() else null
-	if k == null or not Kit.can_up(k) or not gs.kit_on():      # 강화는 신화만 —— 다른 키트 장수(불멸 · 초월 · 기인)는 도움말 없음
+	if k == null or not Kit.can_up(k) or not gs.kit_on():      # 강화할 수 있는 장수만 (12/4 신화 · 불멸 · 초월 · 기인 —— 낮은 등급 자동 키트는 도움말 없음)
 		return ""
 	var ups := Kit.ups_of(run.kit, k)
 	var lines := [str(DB.C[k].name)]
@@ -691,7 +691,7 @@ func kit_slot_tip(i: int) -> String:
 	else:
 		var rest := []
 		for sl in Kit.SLOTS:
-			if not ups.has(sl) and not Kit.cell(k, sl).is_empty():
+			if not ups.has(sl) and Kit.has_up(k, sl):
 				rest.append("%s %s" % [str(Kit.SLOT_N[sl]), str(Kit.cell(k, sl).get("up", {}).get("n", ""))])
 		lines.append("강화할 수 있는 칸 (%s %d · 장수 정보에서): %s" % [Kit.CUR_N, Kit.up_cost(run.kit, k), " · ".join(rest)])
 	return "\n".join(lines)

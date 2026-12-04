@@ -1674,6 +1674,7 @@ func _bot_material_rewards() -> void:
 	for i in int(DB.D.PVP_BASE.win):
 		give(DB.BASE[rng.randi() % DB.BASE.size()])
 	add_ticket(4 if day >= 3 else 3, 1, true)
+	merit += MERIT_PVP + MERIT_QUEST_WIN      # 12/4 전공 —— 사람 온라인 기록은 단계마다 +3 (대전 2 + 토벌 승리 1). 난수를 쓰지 않아 뒤 보상 순서는 그대로
 	if pvp_quest_equiv():
 		_pvp_quest_reward({})
 	else:
@@ -1703,8 +1704,13 @@ static func bot_side_of(b: Dictionary, base: int, p_idx: int, extra := 1.0) -> D
 			var weapon = state.equip[i]
 			var armor = state.equip2[i]
 			gear.append([weapon, armor] if weapon != null or armor != null else null)
+		var bkit := {}      # 12/4 유저봇 장부의 키트 강화 (전공 —— bot_kit_spend). 편성한 장수 것만
+		var skit := Kit.norm(state.get("kit", {}))
+		for k in state.board:
+			if k != null and skit.has(str(k)):
+				bkit[str(k)] = skit[str(k)]
 		return {"cards": state.board.duplicate(), "form": state.form, "morale": 100, "equip": gear,
-			"tac": recommend_tac(state.board)[0], "plan": Tac.payload(state.tk_plan, state.tk_hand, state.tk_perm) if tac_on else Tac.payload([], {}, state.tk_perm)}
+			"tac": recommend_tac(state.board)[0], "plan": Tac.payload(state.tk_plan, state.tk_hand, state.tk_perm) if tac_on else Tac.payload([], {}, state.tk_perm), "kit": bkit}
 	var sd := bot_aseed(b, base)
 	var style := str(b.get("style", "균형"))
 	var army: Array = b.army
@@ -2780,6 +2786,33 @@ func kit_up(k, slot) -> bool:
 	return true
 
 
+## 12/4 봇의 전공 쓰기 —— 편성한 장수 가운데 등급 높은 장수부터, 칸은 BOT_KIT_ORDER 차례로 강화 효과가 있는 첫 칸.
+##   그 장수의 다음 강화 값이 모자라면 멈추고 모은다 (낮은 장수에 먼저 써 버리지 않게 —— 사람도 신화 · 불멸부터 강화한다). 난수를 쓰지 않는다
+const BOT_KIT_ORDER := ["r", "q", "w", "e", "p"]
+func bot_kit_spend() -> int:
+	var n := 0
+	var ks := []
+	for k in board:
+		if k != null and not ks.has(k) and Kit.can_up(k):
+			ks.append(k)
+	ks.sort_custom(func(a, b): return int(DB.C[a].tier) > int(DB.C[b].tier) or (int(DB.C[a].tier) == int(DB.C[b].tier) and str(a) < str(b)))
+	for k in ks:
+		while Kit.up_cost(kit, k) > 0:
+			var slot := ""
+			for s in BOT_KIT_ORDER:
+				if Kit.up_block(kit, k, s) == "":
+					slot = s
+					break
+			if slot == "":
+				break      # 이 장수는 더 강화할 칸이 없다 —— 다음 장수
+			if merit < Kit.up_cost(kit, k):
+				return n      # 이 장수 몫을 모은다
+			if not kit_up(k, slot):
+				break
+			n += 1
+	return n
+
+
 ## 서버가 받아 주는 명령 —— 이름 -> 인자 수
 const COMMANDS := {"do_draw": 0, "random_grant": 0, "begin_picks": 2, "pick": 1, "forge": 1, "pick_unique": 1, "reroll_unique": 0,
 	"place": 2, "unplace": 1, "swap": 2, "set_form": 1, "set_tac": 1, "auto_deploy": 0, "clear_board": 0, "set_equip": 2, "set_quest_hard": 1,
@@ -3035,6 +3068,7 @@ func bot_prepare(full := true, reserve_materials := false) -> void:
 						bu = id
 		pick_unique(bu)
 	_dev_spend(reserve_materials)
+	bot_kit_spend()      # 12/4 전공 —— 편성한 장수의 키트 강화 (빈 자리 봇 · 대행 · 유저봇 장부 모두)
 	tk_auto()
 
 

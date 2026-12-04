@@ -172,7 +172,7 @@ static func build(k: String, info: Dictionary) -> PanelContainer:
 		box.add_child(_lbl(" · ".join(parts), 13, Color("#e4d3a0"), true))
 	var ups: Array = info.get("ups", [])
 	if Kit.on(k):
-		_section(box, "장수 키트", ("강화 " + " · ".join(ups.map(func(x): return Kit.SLOT_N[x]))) if not ups.is_empty() else ("강화 없음" if Kit.can_up(k) else "강화는 신화만"))
+		_section(box, "장수 키트", ("강화 " + " · ".join(ups.map(func(x): return Kit.SLOT_N[x]))) if not ups.is_empty() else ("강화 없음" if Kit.can_up(k) else "강화할 수 없음"))
 		for slot in Kit.SLOTS:
 			var tx := UI.kit_text(k, slot)
 			if tx.is_empty():
