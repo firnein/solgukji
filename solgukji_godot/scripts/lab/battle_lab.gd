@@ -933,7 +933,7 @@ func _deck_row(cp: String, i: int, k: String) -> Control:
 				b.add_theme_color_override("font_color", sc)
 			b.tooltip_text = _slot_tip(k, slot) if has_cell else "%s —— 칸 자료가 없다" % Kit.SLOT_N[slot]
 			if not can:
-				b.tooltip_text += "\n(강화는 신화만 —— 「불멸 · 초월 · 기인도 강화 칸 열기」를 켜면 이 등급도)"
+				b.tooltip_text += "\n(강화할 수 없는 장수 —— 낮은 등급 자동 키트)"
 			elif not on and have.size() >= Kit.MAX_UP:
 				b.tooltip_text += "\n(장수당 %d칸까지 —— 다른 칸을 풀면 고를 수 있다)" % Kit.MAX_UP
 			b.toggled.connect(func(x): _toggle_kit(cp, k, slot, x))

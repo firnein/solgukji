@@ -37,7 +37,10 @@ const SLOT_KIND := {"q": "일반기술", "w": "일반기술", "e": "일반기술
 const SLOT_COL := {"q": "#4aa8ff", "w": "#5fd36a", "e": "#b47aff", "r": "#ffd257", "p": "#ff9a4a"}
 const CUR_N := "전공"                # 제 3의 재화 이름 (Run.merit)
 const MAX_UP := 2
-const UP_COST := [4, 6]              # 그 장수의 1 · 2번째 강화 값 (전공)
+const UP_COST := [4, 6]              # 신화의 1 · 2번째 강화 값 (전공) —— 등급마다는 UP_COST_T · up_costs
+## 12/4 사용자 "공적 쓸 곳 만들어줘" —— 전공이 판 끝까지 32~47 쌓였다 (쓸 곳이 신화 강화 하나 · 판당 4~10). 강화를 불멸 · 초월 · 기인으로 연다 (UP_LOW_ON).
+##   등급이 낮을수록 싸게: 신화 4 → 6 · 불멸 3 → 5 · 초월 · 기인 2 → 4 (신화 1 + 불멸 3 + 초월 1 을 다 채우면 40 —— 판당 버는 40~50 과 맞춘다)
+const UP_COST_T := {8: [4, 6], 7: [3, 5], 6: [2, 4], "kiin": [2, 4]}
 
 static var enabled := true           # 끄면 키트 장수가 없다 (예전 그대로 —— 비교 · 점검용)
 ## 11/29 저녁 사용자 "키트는 키트대로 두고 일반 특기를 다시 살린다" (방식 B) —— 키트 장수도 사다리의 일반 특기를 받는다 (11/27 설계는 고유 특기만). false 면 키트 장수는 고유 특기만 (방식 A)
@@ -81,8 +84,11 @@ static var low_cd_mul := 1.0
 
 ## ★ 강화는 신화만 (11/27 사용자 "qwer 이 적용된 모든 장수는 ui 에 qwer 반영, 단 신화를 제외한 등급에는 강화할 수 없음")
 ##   불멸 · 초월 · 기인은 스위치를 켜면 키트 장수(Q · W · E · R · P 다섯 줄 · 재사용 대기 · 딱지)가 되지만 강화(전공)는 없다 —— can_up 이 거짓.
+##   12/4 「공적 쓸 곳」 —— UP_LOW_ON 이 켜져 불멸 · 초월 · 기인도 강화한다 (값은 등급마다 UP_COST_T). 낮은 등급 자동 키트는 그대로 없음
 ##   강화 규칙의 모든 길이 can_up 을 본다: up_block(Run.kit_up · 서버 검증) · up_cost(전공 값) · norm(정책 · 저장 · 상대 강화) · ups_of(화면 표시)
 const UP_TIER := 8
+const UP_LOW_ON := true              # 12/4 불멸 · 초월 · 기인도 강화 (전공 쓸 곳). false 면 예전처럼 신화만 —— 서버 · APK 를 함께 낸다
+static var up_low := UP_LOW_ON       # 점검(tests/kit_tier_ui —— 예전 「신화만」 길)만 바꾼다
 static var up_any := false           # 점검(tests/kit_engine --immortal · --trans · --kiin)만 바꾼다 —— 켜면 키트 장수 모두 강화 가능 (그 등급의 강화 엔진 길을 계속 점검)
 
 ## 바탕 배율 —— 키트 장수는 일반 특기 · 일반 단체 특기를 쓰지 않아 그만큼 약해지고, 기술은 재사용 대기로 드물어진다. 강화가 없어도 늘 곱해 예전 세기에 맞춘다 (실제 대전 덱 —— tests/kit_measure)
@@ -166,14 +172,29 @@ static func on(k) -> bool:
 	return card_on(k) and DB.has_ult(str(k))      # (DB.ult_of 는 부를 때마다 깊은 사본을 만든다 —— 있는지만 묻는다)
 
 
-## 강화할 수 있는 장수인가 —— 키트 장수이고 신화(UP_TIER 이상 · 기인 kind 는 아님). 불멸 · 초월 · 기인은 키트 장수여도 강화 없음
+## 강화할 수 있는 장수인가 —— 키트 장수이고 신화(UP_TIER 이상 · 기인 kind 는 아님). 12/4 UP_LOW_ON 이면 불멸 · 초월 · 기인도 (낮은 등급 자동 키트는 늘 없음)
 static func can_up(k) -> bool:
 	if not on(k) or is_low(k):      # 낮은 등급(자동 키트)은 강화 칸이 없다 —— 점검의 up_any 로도 열지 않는다
 		return false
-	if up_any:
+	if up_any or up_low:
 		return true
 	var c: Dictionary = DB.C[str(k)]
 	return str(c.get("kind", "")) != "kiin" and int(c.tier) >= UP_TIER
+
+
+## 그 장수의 1 · 2번째 강화 값 (전공) —— 등급마다 (UP_COST_T). 모르는 등급은 신화 값
+static func up_costs(k) -> Array:
+	if k == null or not DB.C.has(str(k)):
+		return UP_COST
+	var c: Dictionary = DB.C[str(k)]
+	if str(c.get("kind", "")) == "kiin":
+		return UP_COST_T["kiin"]
+	return UP_COST_T.get(int(c.tier), UP_COST)
+
+
+## 그 칸에 강화 효과가 있는가 (data/kit.json 의 up) —— 12/3 원소 · 장소의 P 처럼 효과를 지운 칸은 강화할 수 없다
+static func has_up(k, slot: String) -> bool:
+	return cell(k, slot).get("up") is Dictionary
 
 
 ## 고유 특기 이름 (없으면 "")
@@ -372,7 +393,7 @@ static func up_cost(kit, k) -> int:
 	if not can_up(k):
 		return -1
 	var n := ups_of(kit, k).size()
-	return int(UP_COST[n]) if n < MAX_UP else -1
+	return int(up_costs(k)[n]) if n < MAX_UP else -1
 
 
 ## 그 칸을 강화할 수 없는 까닭 ("" = 할 수 있다 —— 전공 · 보유 여부는 Run 이 본다)
@@ -380,9 +401,11 @@ static func up_block(kit, k, slot: String) -> String:
 	if not on(k):
 		return "키트 장수가 아니다"
 	if not can_up(k):
-		return "강화는 신화 장수만 할 수 있다"
+		return "강화할 수 없는 장수다"
 	if cell(k, slot).is_empty():
 		return "없는 칸이다"
+	if not has_up(k, slot):
+		return "강화 효과가 없는 칸이다"
 	var have := ups_of(kit, k)
 	if have.has(slot):
 		return "이미 강화한 칸이다"
@@ -401,7 +424,7 @@ static func norm(kit) -> Dictionary:
 			continue
 		var have := []
 		for s in ups_of(kit, k):
-			if not cell(k, s).is_empty():
+			if has_up(k, s):
 				have.append(s)
 		if not have.is_empty():
 			out[str(k)] = have
@@ -623,7 +646,7 @@ static func spent(kit) -> int:
 	var c := norm(kit)
 	for k in c:
 		for i in (c[k] as Array).size():
-			n += int(UP_COST[mini(i, UP_COST.size() - 1)])
+			n += int(up_costs(k)[mini(i, MAX_UP - 1)])
 	return n
 
 

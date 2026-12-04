@@ -5255,7 +5255,7 @@ func _kit_section(k: String) -> Control:
 		rh.add_child(_kit_pips(ups, "", 16.0))
 		var rule_text := "%d칸을 모두 강화했다 · 더 강화할 수 없다" % Kit.MAX_UP
 		if not full:
-			rule_text = "장수마다 %d칸 · %s %s · 되돌릴 수 없음 · 줄을 누르면 강화 효과" % [Kit.MAX_UP, Kit.CUR_N, " → ".join(Kit.UP_COST.map(func(x): return str(x)))]
+			rule_text = "장수마다 %d칸 · %s %s · 되돌릴 수 없음 · 줄을 누르면 강화 효과" % [Kit.MAX_UP, Kit.CUR_N, " → ".join(Kit.up_costs(k).map(func(x): return str(x)))]
 		var need := Kit.up_cost(run.kit, k)
 		var lack: bool = not full and run.merit < need      # 전공이 모자라면 줄마다 쓰지 않고 여기 한 번만
 		if lack:
@@ -5272,7 +5272,7 @@ func _kit_section(k: String) -> Control:
 			box.add_child(UI.hint(kit_stage_block()))
 	for slot in Kit.SLOTS:
 		if not Kit.cell(k, slot).is_empty():
-			box.add_child(_kit_row(k, slot, can_up, ups, upg))
+			box.add_child(_kit_row(k, slot, can_up, ups, upg and Kit.has_up(k, slot)))      # 12/4 강화 효과가 없는 칸(원소 · 장소 P)은 강화 줄 · 버튼 없음
 	for e in _skill_entries(k).filter(func(x): return str(x.kind) != "skill"):      # 11/27 사용자 "잔기술도 넣어줬으면" —— 잔기술(연계) · 이탈기를 키트 묶음 맨 아래 한 줄로 (따로 「그 밖의 기술」 묶음을 두지 않는다)
 		box.add_child(_kit_minor_row(e))
 	_kit_flash.erase(k)      # 방금 강화한 줄의 번쩍임은 한 번만
@@ -5398,7 +5398,7 @@ func _kit_row(k: String, slot: String, can_up: bool, ups: Array, show_up := true
 		outer.add_child(ch)
 		if str(_kit_flash.get(k, "")) == slot:      # 확인 창에서 방금 강화했다 —— 이 줄이 한 번 번쩍인다
 			pc.tree_entered.connect(func(): _kit_row_flash(pc, ch), CONNECT_ONE_SHOT)
-	elif can_up and not full:
+	elif can_up and not full and show_up:
 		var cost := Kit.up_cost(run.kit, k)
 		var bv := UI.vbox(1)
 		bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -5466,7 +5466,7 @@ var _kit_flash := {}      # 방금 강화한 {장수: 칸} —— 정보창 줄�
 
 func kit_confirm(k: String, slot: String, to_info := false) -> void:
 	var tx := UI.kit_text(k, slot)
-	if tx.is_empty() or not DB.C.has(k) or not Kit.can_up(k):      # 강화는 신화만
+	if tx.is_empty() or not DB.C.has(k) or not Kit.can_up(k) or not Kit.has_up(k, slot):      # 강화할 수 있는 장수 · 강화 효과가 있는 칸만
 		return
 	var col := UI.kit_col(slot)
 	var ucol := col.lightened(0.35)

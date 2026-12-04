@@ -32,6 +32,7 @@ func _ready() -> void:
 	Kit.trans = false
 	Kit.kiin = false
 	Kit.up_any = false
+	Kit.up_low = false      # 12/4 불멸 · 초월 · 기인 강화가 열렸다 (Kit.UP_LOW_ON) —— 이 점검은 끈 길(예전 「신화만」)을 본다. 연 길은 tests/merit_spend
 	var myth := "c177"
 	var imm := _first(func(k): return int(DB.C[k].tier) == Kit.IMMORTAL_TIER and not DB.is_kiin(k), "immortal")
 	var tr := _first(func(k): return int(DB.C[k].tier) == Kit.TRANS_TIER and not DB.is_kiin(k), "trans")
@@ -48,7 +49,7 @@ func _ready() -> void:
 	ok(Kit.on(imm) and Kit.on(tr) and Kit.on(ki), "스위치 켬 —— 불멸 · 초월 · 기인이 키트 장수")
 	ok(not Kit.can_up(imm) and not Kit.can_up(tr) and not Kit.can_up(ki) and Kit.can_up(myth), "스위치 켬 —— 그래도 강화는 신화만")
 	ok(Kit.up_cost({}, imm) == -1 and Kit.up_cost({}, myth) == int(Kit.UP_COST[0]), "강화 값 —— 불멸 −1 · 신화 %d" % int(Kit.UP_COST[0]))
-	ok(Kit.up_block({}, imm, "q").contains("신화") and Kit.up_block({}, ki, "w").contains("신화") and Kit.up_block({}, myth, "q") == "", "up_block —— 불멸 · 기인 「%s」 · 신화 통과" % Kit.up_block({}, imm, "q"))
+	ok(Kit.up_block({}, imm, "q").contains("강화할 수 없는") and Kit.up_block({}, ki, "w").contains("강화할 수 없는") and Kit.up_block({}, myth, "q") == "", "up_block —— 불멸 · 기인 「%s」 · 신화 통과" % Kit.up_block({}, imm, "q"))
 
 	# ── ② Run 명령
 	var r := Run.new()

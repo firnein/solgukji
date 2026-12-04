@@ -136,7 +136,7 @@ static func act_data(m: String, a: Array, r, run_ = null) -> Dictionary:
 				d["slot"] = str(a[1])
 				d["up"] = str(Kit.cell(str(a[0]), str(a[1])).get("up", {}).get("n", ""))
 				d["ups"] = ups
-				d["cost"] = int(Kit.UP_COST[clampi(ups.size() - 1, 0, Kit.UP_COST.size() - 1)])
+				d["cost"] = int(Kit.up_costs(str(a[0]))[clampi(ups.size() - 1, 0, Kit.MAX_UP - 1)])      # 12/4 등급마다 값
 	if run_ != null and run_.get("grain") != null:
 		d["grain"] = int(run_.grain)      # 명령 뒤 남은 군량
 	if m == "kit_up" and run_ != null and run_.get("merit") != null:
@@ -335,7 +335,7 @@ static func kit_spent(kit) -> int:
 	if kit is Dictionary:
 		for k in kit:
 			for i in Kit.ups_of(kit, k).size():
-				n += int(Kit.UP_COST[mini(i, Kit.UP_COST.size() - 1)])
+				n += int(Kit.up_costs(k)[mini(i, Kit.MAX_UP - 1)])      # 12/4 등급마다 값
 	return n
 
 
