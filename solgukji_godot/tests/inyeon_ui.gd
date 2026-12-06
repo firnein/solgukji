@@ -49,7 +49,7 @@ func _ready() -> void:
 	for p in ult_persons:
 		if DB.inyeon_of_person(p).size() >= 3:
 			ok3 += 1
-	_ok(ok3 >= 50 and lo >= 2 and hi <= 5, "인연이 3개 이상인 고유기 인물 %d명 · 인연 있는 인물은 최소 2 · 최대 5개 (11/13, 12/6 인연 없는 인물은 경고만)" % ok3)
+	_ok(ok3 >= 50 and lo >= 2 and hi <= 5 and none.is_empty(), "인연이 3개 이상인 고유기 인물 %d명 · 최소 2 · 최대 5개 · 인연 없는 인물 0 (11/13, 12/6 미축 · 장연 인연 붙임)" % ok3)
 	var ghost := []
 	for nm in DB.INYEON:
 		for p in DB.inyeon_members(nm):

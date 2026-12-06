@@ -64,7 +64,6 @@ var _code_edit: LineEdit
 var _tick := 0.0
 var _warn_fx: Control = null      # 붉은 가장자리 (WarnEdge)
 var _warn_c := -1                 # 마지막으로 비프를 울린 남은 초 (올림)
-var _pick_max := Room.SEATS       # 방 만들기의 총 인원 —— 11/27 부터 4 고정 (create 의 max)
 var _pick_claim := true           # 11/12 장수 선점제 (기본 켜짐) —— create 의 claim
 var _pick_sell := true            # 11/13 유닛 판매 · 군량 상점 (기본 켜짐) —— create 의 sell
 var _pick_noquest := false       # 12/3 사용자: "온라인대전에서 토벌 없는 옵션" (기본 끔 = 토벌 있음) —— create 의 noquest
@@ -86,6 +85,7 @@ var _ready_tap := -99999          # 11/20 조작: '준비' 버튼을 마지막�
 const READY_LOCK_MS := 600        # 이 안의 다시 누름은 버린다 (연타로 '준비 → 취소'가 나가지 않게)
 var _wait_btns: Array = []        # 11/20 조작: 서버 응답을 기다리며 꺼 둔 버튼 (시작 · 방 만들기 · 참가)
 var _rooms_cap: Label = null      # 접속 시트의 「열린 방 — N개」 줄
+var _join_button: Button = null
 var _rooms_box: VBoxContainer = null      # 접속 시트의 열린 방 목록 —— rooms 가 오면 여기만 다시 채운다
 ## 11/21 지연 —— 상태(state)가 올 때마다 페이지를 통째로 다시 지었다 (모두 조합 6개 → 상태 6개 → 다시 짓기 6번, 늦게 와 버리는 상태도 다시 지었다).
 ## 이제: 버린 상태(stale)는 머리띠만 · 내가 먼저 해 본 결과와 서버 것이 같으면 머리띠만 · 다르면 그 프레임 끝에 한 번만 다시 짓는다 (_render_soon → _render_flush)
@@ -122,7 +122,6 @@ func _ready() -> void:
 		if _pending_join != "":      # 11/16 초대 글로 입장 —— 붙자마자 그 방으로
 			var jc := _pending_join
 			_pending_join = ""
-			_drop_room()
 			net.send({"t": "join", "code": jc})
 		_refresh_sheet())
 	net.closed.connect(func():
@@ -450,7 +449,6 @@ func join_invite(inv: Dictionary) -> void:
 			net.server = s.name
 	_leaving = false
 	if net.is_open() and str(net.url) == str(inv.url):
-		_drop_room()
 		net.send({"t": "join", "code": str(inv.code)})
 	else:
 		_pending_join = str(inv.code)
@@ -485,6 +483,7 @@ func connect_sheet(refresh := false) -> void:
 	_rooms_box = null
 	_rooms_cap = null
 	_code_edit = null
+	_join_button = null
 	var b := gs.open_sheet("온라인 대전")
 	var connection := UI.vbox(UI.SP_M)
 	var inv := clip_invite() if not in_game and _pending_join == "" else {}
@@ -500,7 +499,7 @@ func connect_sheet(refresh := false) -> void:
 	row.add_child(UI.lbl("서버", UI.FS_BODY, DB.PAL.bamboo))
 	_url_pick = _server_pick()
 	row.add_child(_url_pick)
-	row.add_child(UI.hint("Dev는 외부 접속용, Dev 와이파이는 같은 집에서 사용합니다."))
+	row.add_child(UI.hint("Dev는 외부 접속용, Dev 와이파이는 같은 집에서 쓴다."))
 	_url_edit = LineEdit.new()
 	_url_edit.text = net.custom
 	_url_edit.placeholder_text = "ws://주소:7777  ·  wss://…"
@@ -567,38 +566,41 @@ func connect_sheet(refresh := false) -> void:
 		b.add_child(cur)
 		b.add_child(UI.hint("나가면 내 자리는 AI 가 이어받는다. 다른 방을 만들거나 들어가도 지금 방에서는 나간다."))
 	var create_box := UI.vbox(UI.SP_M)
-	create_box.add_child(UI.eyebrow("방 만들기"))
-	# 총 인원(자리 수) —— 11/27 사용자: 6 · 8인 방은 일단 없앤다, 4명 고정. 사람이 앉고 남은 자리만 시작할 때 봇이 채운다
+	create_box.name = "CreateRoomOptions"
+	var create_head := UI.hbox(UI.SP_S)
+	var create_title := UI.eyebrow("방 만들기")
+	create_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	create_head.add_child(create_title)
+	create_head.add_child(UI.lbl("%d인 · 빈자리는 봇" % Room.SEATS, UI.FS_CAP, DB.PAL.text_dim))
+	create_box.add_child(create_head)
 	var seat_box := UI.vbox(UI.SP_S)
 	create_box.add_child(seat_box)
 	_fill_seat_pick(seat_box)
-	var mk := UI.hbox()
-	for m in ["fast", "normal"]:
-		var bt := UI.btn(Room.MODES[m].n, func():
-			_drop_room()
-			net.send({"t": "create", "mode": m, "max": _pick_max, "claim": _pick_claim, "deaths": _pick_deaths, "sell": _pick_sell, "hp": _pick_hp, "noquest": _pick_noquest}), "gold")
-		bt.pressed.connect(func(): _hold_btn(bt))      # 11/20 조작: 응답이 올 때까지 꺼 둔다 (연타로 방이 두 개 만들어지지 않게)
-		bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UI.wrap_text(bt)      # 긴 모드 글이 시트 폭을 밀지 않게 (두 칸이 한 줄에 들어가도록 줄바꿈)
-		bt.custom_minimum_size = Vector2(0, UI.BH_L)
-		mk.add_child(bt)
-	create_box.add_child(mk)
-	b.add_child(UI.panel(create_box))
+	var create := UI.btn("방 만들기", func():
+		_drop_room()
+		net.send({"t": "create", "mode": "fast", "max": Room.SEATS, "claim": _pick_claim, "deaths": _pick_deaths, "sell": _pick_sell, "hp": _pick_hp, "noquest": _pick_noquest}), "gold", UI.BH_L)
+	create.pressed.connect(func(): _hold_btn(create))
+	create.disabled = not net.is_open()
+	create_box.add_child(create)
+	var timing := Room.MODES.fast
+	create_box.add_child(UI.hint("준비 %d초 · 4일차부터 %d초" % [int(timing.morning), int(timing.morning2)]))
 	var join_box := UI.vbox(UI.SP_S)
 	join_box.add_child(UI.eyebrow("코드로 들어가기"))
 	var cr := UI.hbox()
 	_code_edit = LineEdit.new()
-	_code_edit.placeholder_text = "예) K7QX"
+	_code_edit.placeholder_text = "방 코드 4자리"
 	_code_edit.max_length = 4
 	_code_edit.custom_minimum_size = Vector2(0, 48)
 	_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cr.add_child(_code_edit)
 	var jb := UI.btn("참가", _join_code)
-	jb.pressed.connect(func(): _hold_btn(jb))      # 11/20 조작: 응답이 올 때까지 꺼 둔다
+	_join_button = jb
+	_code_edit.text_changed.connect(func(_t): _sync_join_button())
 	_code_edit.text_submitted.connect(func(_t: String): _join_code())      # 11/20 조작: 방 코드 칸에서 Enter 로 참가
 	cr.add_child(jb)
 	join_box.add_child(cr)
 	b.add_child(UI.panel(join_box))
+	b.add_child(UI.panel(create_box))
 	_rooms_cap = UI.eyebrow("")
 	b.add_child(_rooms_cap)
 	_rooms_box = UI.vbox(UI.SP_M)      # 시트 본문과 같은 틈
@@ -606,11 +608,25 @@ func connect_sheet(refresh := false) -> void:
 	_fill_rooms()
 	b.add_child(UI.btn("새로 고침", func(): net.send({"t": "list"}), "ghost"))
 	_conn_restore(keep)
+	_sync_join_button()
 
 
 func _join_code() -> void:
-	_drop_room()
-	net.send({"t": "join", "code": _code_edit.text.to_upper()})
+	if not is_instance_valid(_join_button) or _join_button.disabled:
+		return
+	var code := _code_edit.text.strip_edges().to_upper()
+	_hold_btn(_join_button)
+	net.send({"t": "join", "code": code})
+
+
+func _sync_join_button() -> void:
+	if not is_instance_valid(_join_button) or not is_instance_valid(_code_edit):
+		return
+	var code := _code_edit.text.strip_edges().to_upper()
+	var valid := code.length() == 4
+	for letter in code:
+		valid = valid and MatchServer.CODE_CHARS.contains(letter)
+	_join_button.disabled = not valid or not net.is_open() or _wait_btns.has(_join_button)
 
 
 ## 열린 방 목록 —— rooms 가 올 때마다 이 상자만 다시 채운다 (시트의 이름 · 방 코드 칸 · 포커스 · 스크롤은 그대로, 11/20 조작)
@@ -629,7 +645,6 @@ func _fill_rooms() -> void:
 		if r.has("hp"):      # 방 목록에 hp 를 싣는 서버만
 			opt += " · 민심 피해 ×%s" % str(float(r.hp)).trim_suffix(".0")
 		var rb := UI.btn("%s  ·  %s 방장 · %d/%d명\n%s" % [r.code, r.host, r.n, int(r.get("max", Room.SEATS)), opt], func():
-			_drop_room()
 			net.send({"t": "join", "code": r.code}))
 		rb.pressed.connect(func(): _hold_btn(rb))
 		rb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -677,41 +692,34 @@ func _conn_restore(k: Dictionary) -> void:
 		gs._restore_sheet_scroll(int(k.scroll))
 
 
-## 방 규칙 고르기 (고르면 이 상자만 다시 그린다 — 시트의 이름 · 주소 칸은 그대로). 총 인원은 11/27 부터 4명 고정 표시 (고를 것 하나)
+## 방 규칙 고르기. 바뀐 규칙 상자만 다시 그린다.
 func _fill_seat_pick(box: Control) -> void:
 	for c in box.get_children():
 		box.remove_child(c)
 		c.queue_free()
-	var items := []
-	for n in Room.SEAT_OPTIONS:
-		items.append([str(n), "%d명" % n])
-	_pick_max = Room.SEATS
-	_room_option(box, "총 인원", "4명 고정입니다. 빈자리는 봇이 채웁니다.", items, str(_pick_max), func(k: String):
-		_pick_max = int(k)
-		_fill_seat_pick(box))
 	# 11/12 방 규칙 —— 장수 선점제(기본 켜짐) · 장수 사망룰(기본 끔, 3 · 5 · 10명)
 	var toggle := [["1", "켜기"], ["0", "끄기"]]
-	_room_option(box, "장수 선점제", "기인 이상은 먼저 등용한 사람만 보유합니다.", toggle, "1" if _pick_claim else "0", func(k: String):
+	_room_option(box, "장수 선점제", "기인 이상은 먼저 등용한 사람만 보유한다.", toggle, "1" if _pick_claim else "0", func(k: String):
 		_pick_claim = k == "1"
 		_fill_seat_pick(box))
 	var dl := [["0", "끄기"]]
 	for n in Room.DEATH_OPTIONS:
 		dl.append([str(n), "%d명" % n])
-	_room_option(box, "장수 사망룰", "시작할 때 기인 이상 장수가 무작위로 사망합니다.", dl, str(_pick_deaths), func(k: String):
+	_room_option(box, "장수 사망룰", "시작할 때 기인 이상 장수가 무작위로 사망한다.", dl, str(_pick_deaths), func(k: String):
 		_pick_deaths = int(k)
 		_fill_seat_pick(box))
-	_room_option(box, "유닛 판매", "장수를 팔아 받은 군량으로 랜덤권을 삽니다.", toggle, "1" if _pick_sell else "0", func(k: String):
+	_room_option(box, "유닛 판매", "장수를 팔아 받은 군량으로 랜덤권을 산다.", toggle, "1" if _pick_sell else "0", func(k: String):
 		_pick_sell = k == "1"
 		_fill_seat_pick(box))
 	# 11/26 사용자: "민심 배율도 옵션으로, 온라인에서" —— 패배 민심 피해 배율 (12/4 기본 ×1.5)
 	var hl := []
 	for o in Room.HP_OPTIONS:
 		hl.append([str(o), "×%s" % str(o).trim_suffix(".0")])
-	_room_option(box, "민심 피해 배율", "패배할 때 깎이는 민심에 곱합니다. 높을수록 판이 빨리 끝납니다.", hl, str(_pick_hp), func(k: String):
+	_room_option(box, "민심 피해 배율", "패배할 때 깎이는 민심에 곱한다. 높을수록 판이 빨리 끝난다.", hl, str(_pick_hp), func(k: String):
 		_pick_hp = float(k)
 		_fill_seat_pick(box))
 	# 12/3 사용자: "온라인대전에서 토벌 없는 옵션" —— 켜면 점심(토벌) 단계가 없다. 토벌 보상은 토벌이 끝나던 때 이긴 것과 같게 받는다
-	_room_option(box, "토벌 없음", "토벌 단계를 건너뜁니다. 보상은 토벌에서 이긴 것과 같게 받습니다.", toggle, "1" if _pick_noquest else "0", func(k: String):
+	_room_option(box, "토벌 없음", "토벌 단계를 건너뛴다. 보상은 토벌에서 이긴 것과 같게 받는다.", toggle, "1" if _pick_noquest else "0", func(k: String):
 		_pick_noquest = k == "1"
 		_fill_seat_pick(box))
 
@@ -796,6 +804,8 @@ func _on_msg(d: Dictionary) -> void:
 			else:
 				_refresh_sheet()
 		"room":
+			if not room.is_empty() and room.get("code") != d.room.get("code"):
+				_drop_room()
 			# 11/20 조작: 대기실에서 room 이 올 때마다(누가 들어옴 · 나감) 시트를 닫아 한마디 · 설정 · 나가기 확인이 닫혔다 ——
 			# 대기실에 처음 들어올 때(접속 시트에서)만 닫고, 이미 그 방의 대기실이면 시트는 두고 대기실만 다시 그린다
 			var same: bool = lobby != null and str(room.get("code", "")) == str(d.room.get("code", "")) and gs._sheet.visible and gs._sheet_title.text != "온라인 대전"
@@ -808,6 +818,8 @@ func _on_msg(d: Dictionary) -> void:
 					gs.move_child(gs._sheet_mask, -1)
 					gs.move_child(gs._sheet, -1)
 		"state":
+			if not room.is_empty() and room.get("code") != d.room.get("code"):
+				_drop_room()
 			# 11/17 아직 처리 안 된 내 명령이 있으면(ack < 보낸 번호) 같은 단계의 옛 상태로 화면을 덮지 않는다 —— 연달아 조합할 때 되돌아갔다 다시 나타나
 			# 다시 누르게 되고(서버엔 실패로 쌓였다) 느리게 느껴졌다. 마지막 명령의 상태가 오면 그것으로 맞춘다 (옛 서버는 ack 가 없어 늘 덮는다)
 			var st0 := Time.get_ticks_usec()
@@ -1123,6 +1135,7 @@ func _free_btns() -> void:
 		if is_instance_valid(b):
 			b.disabled = false
 	_wait_btns.clear()
+	_sync_join_button()
 
 
 ## 11/20 조작: 전투 탭의 '준비 완료 · 준비 취소' —— 서버 상태가 오면 버튼이 손가락 밑에서 반대 글로 바뀌어, 연타하면 '준비 → 취소'가 나갔다.
@@ -1993,6 +2006,7 @@ static func peer_row(scr: GameScreen, r: Dictionary) -> Control:
 	var P := DB.PAL
 	var v := UI.vbox(UI.SP_S)
 	var h := UI.hbox(UI.SP_S)
+	h.name = "PeerHeader"
 	var nl := UI.lbl(str(r.name), UI.FS_LABEL, P.gold if r.me else P.paper, true)
 	nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2021,8 +2035,6 @@ static func peer_row(scr: GameScreen, r: Dictionary) -> Control:
 		var tl := UI.lbl(tag, UI.FS_CAP, tcol, true)
 		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		nh.add_child(tl)
-	if r.has("st") and scr.online != null:
-		h.add_child(scr.online.st_view(str(r.name), str(r.st)))      # 11/12 지금 하는 일 (온라인 사람 칸만)
 	if bool(r.get("bot", false)) and (int(r.hp) < 0 or r.dead):
 		var bl := UI.lbl(str(r.get("note", "")), UI.FS_BODY, P.text_dim)      # 민심을 주지 않는 옛 서버의 봇 · 멸망한 봇 —— 전적만
 		bl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -2040,6 +2052,8 @@ static func peer_row(scr: GameScreen, r: Dictionary) -> Control:
 		dl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(dl)
 	v.add_child(h)
+	if r.has("st") and scr.online != null:
+		v.add_child(scr.online.st_view(str(r.name), str(r.st)))
 	if bool(r.get("bot", false)) and int(r.hp) >= 0 and not r.dead and str(r.get("note", "")) != "":
 		v.add_child(UI.lbl(str(r.note), UI.FS_CAP, P.text_dim))      # 11/12 봇 전적 —— 이름 줄은 민심 게이지가 쓴다
 	if not r.has_key:
