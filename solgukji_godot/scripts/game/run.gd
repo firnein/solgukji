@@ -1500,7 +1500,7 @@ func advance() -> void:
 	# 11/9 사용자: 기본 징집을 못 했어도 사라지지 않아야 한다 —— 페이즈를 넘길 때 안 뽑은 공짜 징집은 그 자리에서 뽑아 준다
 	if not drawn and draws_n() > 0 and not legacy_rewards:
 		do_draw()
-		toasts.append(["안 뽑은 기본 징집 %d장을 받았다" % last_draw.size(), "gain"])
+		toasts.append(["안 뽑은 기본 징집 %d장을 받았습니다" % last_draw.size(), "gain"])
 	# 11/12 (작업현황 94): 선택권 · 배급도 같다 —— 페이즈를 넘길 때 안 받은 것은 아래에서 flag 가 지워져 통째로 사라졌다 (징집만 받아 줬다)
 	# 온라인은 서버(Room._fill)가 단계 끝에 같은 것을 하므로 겹치지 않는다. 혼자 하기에서 선택권 타일 · 배급 타일을 안 누르고 넘긴 경우
 	if not legacy_rewards:
@@ -1508,11 +1508,11 @@ func advance() -> void:
 			var tk_before := ticket_left()
 			var inv_before := _card_count()
 			begin_picks("phase")
-			toasts.append(["안 받은 선택권을 받았다 —— 선택권 +%d%s" % [ticket_left() - tk_before, (" · 전설 %d장" % (_card_count() - inv_before)) if _card_count() > inv_before else ""], "gain"])
+			toasts.append(["안 받은 선택권을 받았습니다 —— 선택권 +%d%s" % [ticket_left() - tk_before, (" · 전설 %d장" % (_card_count() - inv_before)) if _card_count() > inv_before else ""], "gain"])
 		if not granted and not grant_list().is_empty():
 			var got := random_grant()
 			if not got.is_empty():
-				toasts.append(["안 받은 배급 %d장을 받았다" % got.size(), "gain"])
+				toasts.append(["안 받은 배급 %d장을 받았습니다" % got.size(), "gain"])
 	drawn = false      # 11/25 하루 끝(tk_day_end)에 안 고른 연구가 「징병」이면 지난 단계에 바로 받지 않고 다음 (자동) 징집에 더한다 (_tk_econ)
 	phase += 1
 	if phase > 2:
@@ -3346,11 +3346,11 @@ func tk_day_end() -> void:
 	if not tk_offer.is_empty():
 		var id := str(tk_offer[0])
 		pick_tac(id)
-		toasts.append(["안 고른 군략 3택1 —— 「%s」%s 받았다" % [id, Battle.eul(id).substr(id.length())], "gain"])
+		toasts.append(["안 고른 군략 3택1 —— 「%s」%s 받았습니다" % [id, Battle.eul(id).substr(id.length())], "gain"])
 	if not rs_offer.is_empty():
 		var rid := str(rs_offer[0])
 		pick_res(rid)
-		toasts.append(["안 고른 연구 3택1 —— 「%s」%s 받았다" % [rid, Battle.eul(rid).substr(rid.length())], "gain"])
+		toasts.append(["안 고른 연구 3택1 —— 「%s」%s 받았습니다" % [rid, Battle.eul(rid).substr(rid.length())], "gain"])
 	var gd := int(tk_perm.get("grain_day", 0))
 	if gd > 0:
 		grain += gd

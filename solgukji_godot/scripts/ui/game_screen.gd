@@ -621,7 +621,7 @@ func _build_top() -> Control:
 	cur_row.add_child(_grain_box)
 	rv.add_child(cur_row)
 	_hp_gauge = HpGauge.new()      # 11/10 사용자: 민심(체력)이 어디에도 안 보인다 —— 모든 탭의 머리띠 오른쪽에 늘 보인다
-	_hp_gauge.tapped.connect(func(): toast("민심은 체력 —— 패배마다 깎이고, 0 이 되면 멸망한다"))
+	_hp_gauge.tapped.connect(func(): toast("민심은 체력 —— 패배마다 깎이고, 0이 되면 멸망합니다"))
 	rv.add_child(_hp_gauge)
 	# 11/11 사용자: 현재 플레이타임 —— 11/12 사용자: 민심 바로 아래에 작게 ("플레이타임 0:04", 머리띠 가운데에서 옮김)
 	_play_lbl = UI.lbl(play_text(), UI.FS_CAP, DB.PAL.text_dim)
@@ -1069,13 +1069,13 @@ func _build_title() -> void:
 		has_sv = bool(_dev_title.save)
 	if _dev_title.has("live"):
 		live = {"room": "ABCD", "ts": Time.get_unix_time_from_system()} if _dev_title.live else {}
-	var sv_sub := "저장된 싱글 판이 없다"
+	var sv_sub := "저장된 싱글 판이 없습니다"
 	if has_sv:
 		var sr := Run.load_saved()
 		sv_sub = "이어 할 수 없는 저장" if sr == null else ("끝난 판 —— 결과 보기" if sr.over != null else sr.when_text())
 		if sr == null:
 			has_sv = false
-	var lv_sub := "진행 중인 온라인 방이 없다"
+	var lv_sub := "진행 중인 온라인 방이 없습니다"
 	if not live.is_empty():
 		var ago := int((Time.get_unix_time_from_system() - float(live.get("ts", 0.0))) / 60.0)
 		lv_sub = "방 %s · %s" % [str(live.get("room", "")), "방금 전 소식" if ago < 1 else "%d분 전 소식" % ago if ago < 60 else "%d시간 전 소식" % (ago / 60)]
@@ -2222,7 +2222,7 @@ func _menu() -> void:
 	var b := open_sheet("메뉴")
 	if online != null:
 		b.add_child(UI.btn("접속 · 방 목록 (다른 방으로)", func(): online.connect_sheet(true), "ghost"))      # 11/9 사용자: 연결된 채로 방을 바꿀 수 있게
-		b.add_child(UI.btn("온라인 방에서 나가기 (자리는 AI 가 이어받는다)", func():
+		b.add_child(UI.btn("온라인 방에서 나가기 (자리는 AI 가 이어받습니다)", func():
 			online.leave()
 			close_sheet()
 			_title.queue_free()
@@ -2538,7 +2538,7 @@ var _lock_sig := ""
 func _sync_lock_marks() -> void:
 	MiniTile.blocked = run.mat_blocks()
 	if not MiniTile.on_deny.is_valid():
-		MiniTile.on_deny = func(k: String): toast("%s · %s — 이번 판에는 얻을 수 없다" % [DB.C[k].name, run.block_text(k)], "bad")
+		MiniTile.on_deny = func(k: String): toast("%s · %s — 이번 판에는 얻을 수 없습니다" % [DB.C[k].name, run.block_text(k)], "bad")
 	var sig := JSON.stringify([run.locked.keys(), MiniTile.blocked.keys()])
 	if sig == _lock_sig:
 		return
@@ -3403,7 +3403,7 @@ func _unique_sheet(fx := false) -> void:
 			Sfx.play("open")
 			_unique_sheet(true)
 		else:
-			toast("바꿀 아이템이 없다"), "", UI.BH_M)
+			toast("바꿀 아이템이 없습니다"), "", UI.BH_M)
 	SheetStyle.quiet_btn(rb)
 	rb.add_theme_color_override("font_disabled_color", Color(SheetStyle.DIM, 0.6))
 	rb.add_theme_font_size_override("font_size", UI.FS_BODY)
@@ -5242,7 +5242,16 @@ func _kit_section(k: String) -> Control:
 	var box := UI.vbox(3)
 	box.name = "KitSection"
 	var have := Kit.SLOTS.filter(func(sl): return not Kit.cell(k, sl).is_empty())      # 11/29 있는 칸만 (낮은 등급 자동 키트는 Q · R · P 일부만 —— 없는 칸은 숨긴다)
-	var legend := " · ".join(have.map(func(sl): return "%s %s" % [Kit.SLOT_N[sl], Kit.SLOT_KIND[sl]]))
+	# 12/6 폴리싱: 칸 다섯 개(신화)면 「Q 일반기술 · W 일반기술 · E 일반기술 …」 이 화면 너비를 넘어 시트가 옆으로 밀렸다 —— 같은 종류는 묶는다 (Q·W·E 일반기술)
+	var kinds: Array = []
+	var keys_of := {}
+	for sl in have:
+		var kd: String = Kit.SLOT_KIND[sl]
+		if not keys_of.has(kd):
+			kinds.append(kd)
+			keys_of[kd] = []
+		keys_of[kd].append(Kit.SLOT_N[sl])
+	var legend := " · ".join(kinds.map(func(kd): return "%s %s" % ["·".join(keys_of[kd]), kd]))
 	var head := SheetStyle.section("장수 키트", "" if can_up else legend)
 	if can_up:
 		var hl := UI.lbl("가진 %s" % Kit.CUR_N, SheetStyle.FS_SUB, SheetStyle.DIM)

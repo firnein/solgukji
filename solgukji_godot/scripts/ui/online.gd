@@ -403,7 +403,7 @@ func _withdraw_consent() -> void:
 	net.set_consent(false)
 	if live:
 		leave()
-		gs.toast("기록 동의를 철회해 접속을 끊었다")
+		gs.toast("기록 동의를 철회해 접속을 끊었습니다")
 		gs._go_online()
 	else:
 		connect_sheet()
@@ -1514,7 +1514,7 @@ func _stage_moved() -> void:
 	watch = []
 	if gs.battle_visible() and not gs._battle.finished:
 		gs.hide_battle()
-		gs.toast("다른 사람이 모두 끝나 전투를 건너뛰었다", "news")
+		gs.toast("다른 사람이 모두 끝나 전투를 건너뛰었습니다", "news")
 	if gs.battle_visible() or str(room.get("stage", "")) in Room.WATCH_STAGES:
 		return
 	gs.go("draw" if str(room.get("stage", "")) == "morning" else "deploy")

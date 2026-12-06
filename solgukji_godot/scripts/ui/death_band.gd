@@ -221,7 +221,7 @@ func _draw() -> void:
 		draw_string_outline(f2, Vector2(0, y1 + 30.0 * u), "이번 판 등용 불가", HORIZONTAL_ALIGNMENT_CENTER, w, fs2, int(5.0 * u), Color(0, 0, 0, 0.85 * ta))
 		draw_string(f2, Vector2(0, y1 + 30.0 * u), "이번 판 등용 불가", HORIZONTAL_ALIGNMENT_CENTER, w, fs2, Color(DB.PAL.paper, ta))
 		if pair:
-			var l3 := "하위 불멸이 사망해 신화 %s 도 함께" % str(DB.C[myth].name)
+			var l3 := "하위 불멸이 사망해 신화 %s도 함께" % str(DB.C[myth].name)
 			var fs3 := int(15.0 * u)
 			var f3 := DB.title_font(fs3)
 			while fs3 > int(10.0 * u) and f3.get_string_size(l3, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3).x > w - 24.0 * u:

@@ -109,7 +109,7 @@ func done(k: String) -> void:
 		opened.erase(k)
 		morder.erase(k)
 		_save()
-		gs.toast("%s 완성 — 갈무리에서 뺐다" % DB.C[k].name, "gain")
+		gs.toast("%s 완성 — 갈무리에서 뺐습니다" % DB.C[k].name, "gain")
 
 
 ## 갈무리에서 조용히 뺀다 (알림은 부르는 쪽이) —— 11/12 다른 유저가 먼저 등용한 장수
@@ -686,7 +686,7 @@ func _chain_run(roots: Array) -> void:
 		made.append_array(chain(gs.run, root, func(k): return gs.act_quiet("forge", [k]) == true, morder.get(root, [])))
 	gs._forge_quiet = false
 	if made.is_empty():
-		gs.toast("지금 조합할 수 있는 재료가 없다")
+		gs.toast("지금 조합할 수 있는 재료가 없습니다")
 		gs.render()
 		return
 	Sfx.play("forge")

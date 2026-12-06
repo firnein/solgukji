@@ -317,7 +317,7 @@ func _hard_chip() -> Control:
 		UI.buzz()
 		gs.act("set_quest_hard", [not on])
 		if on:
-			gs.toast("보통 토벌로 되돌렸다")
+			gs.toast("보통 토벌로 되돌렸습니다")
 		else:
 			gs.toast("험지 토벌 — 적 병력 ×%s · 이기면 %s +1" % [str(Run.QUEST_HARD_TR), run.quest_hard_reward_text()], "gold"))
 	return b

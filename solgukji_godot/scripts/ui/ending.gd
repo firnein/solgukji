@@ -186,8 +186,8 @@ func _draw_text(H: float) -> void:
 	var col: Color
 	match _mode:
 		"win":
-			l1 = "천하를 얻었다"
-			l2 = "최후의 군주로 남았습니다"
+			l1 = "천하를 얻었습니다"
+			l2 = "최후의 군주로 남았다"
 			col = GOLD
 		"lose_user":
 			l1 = "%s에게 멸망당했습니다" % str(info.by)

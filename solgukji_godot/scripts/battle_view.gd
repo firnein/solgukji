@@ -644,7 +644,8 @@ func _build_side() -> void:
 	_leave_btn = UI.btn(LEAVE_TEXT, _leave_press, "warn", UI.BH_S)
 	_leave_btn.visible = false
 	v.add_child(_leave_btn)
-	var hint := UI.lbl("두 손가락 확대·회전 · 한 손가락 이동 · 장수 칸을 꾹 누르면 전투 능력치", UI.FS_CAP, DB.PAL.text_dim)
+	# 12/6 폴리싱: 삽화 전용이면 전장은 확대 · 이동이 없다 (war_painting 은 카메라를 따르지 않는다) —— 그 안내는 뺀다
+	var hint := UI.lbl("장수 칸을 꾹 누르면 전투 능력치" if Settings.PAINTING_ONLY else "두 손가락 확대·회전 · 한 손가락 이동 · 장수 칸을 꾹 누르면 전투 능력치", UI.FS_CAP, DB.PAL.text_dim)
 	UI.wrap_text(hint)
 	v.add_child(hint)
 	v.add_child(UI.hair())
@@ -820,7 +821,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if finished:
 			return
 		if locked:      # 온라인 재생은 멈출 수 없다 —— 까닭을 알린다
-			hud.announce("온라인 전투는 멈출 수 없다", DB.PAL.bamboo)
+			hud.announce("온라인 전투는 멈출 수 없습니다", DB.PAL.bamboo)
 		else:
 			_set_speed(_run_speed if speed == 0.0 else 0.0)
 	elif kc == KEY_ESCAPE:
@@ -835,7 +836,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if i >= SPEEDS.size() or finished:
 			return
 		if locked:
-			hud.announce("온라인 전투는 배속이 고정이다", DB.PAL.bamboo)
+			hud.announce("온라인 전투는 배속이 고정입니다", DB.PAL.bamboo)
 		else:
 			_set_speed(SPEEDS[i])
 	else:
