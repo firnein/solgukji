@@ -32,19 +32,24 @@ func _ready() -> void:
 	var lo := 99
 	var hi := 0
 	var few := []
+	var none := []      # 12/6 인연이 하나도 없는 고유기 인물 —— 11/20~21 고유기를 새로 받은 기인 미축 · 장연은 인연 표(사용자 확정본)에 없다. 경고만, 최소 개수에서 뺀다
 	for p in ult_persons:
 		var n: int = DB.inyeon_of_person(p).size()
+		if n == 0:
+			none.append(p)
+			continue
 		lo = mini(lo, n)
 		hi = maxi(hi, n)
 		if n < 3:
 			few.append("%s(%d)" % [p, n])
 	# 데이터 경고 (실패로 세지 않는다) —— 인연 json 은 사용자 확정본이라 코드가 고치지 않는다. 지금 판에서 쓰는 고유기 카드 인물 중 인연이 3개 미만인 사람
 	print("  경고 고유기 인물 %d명 중 인연 3개 미만 %d명 (최소 %d · 최대 %d) %s" % [ult_persons.size(), few.size(), lo, hi, str(few)])
+	print("  경고 인연이 없는 고유기 인물 %d명 %s" % [none.size(), str(none)])
 	var ok3 := 0
 	for p in ult_persons:
 		if DB.inyeon_of_person(p).size() >= 3:
 			ok3 += 1
-	_ok(ok3 >= 50 and lo >= 2 and hi <= 5, "인연이 3개 이상인 고유기 인물 %d명 · 최소 2 · 최대 5개 (11/13)" % ok3)
+	_ok(ok3 >= 50 and lo >= 2 and hi <= 5, "인연이 3개 이상인 고유기 인물 %d명 · 인연 있는 인물은 최소 2 · 최대 5개 (11/13, 12/6 인연 없는 인물은 경고만)" % ok3)
 	var ghost := []
 	for nm in DB.INYEON:
 		for p in DB.inyeon_members(nm):

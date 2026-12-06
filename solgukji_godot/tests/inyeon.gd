@@ -186,14 +186,19 @@ func _shares(a: String, b: String) -> Array:
 
 
 ## 대표만 직접 끊어 본다 —— 합류 예약이 취소되고 이미 합류한 장수는 따로 쏜다
+## 12/6 기 모으기 길이가 고유기마다 달라져(11/30 2.5 → 1.5 · data/ultimates.json wind) 고정 1.2초로는 둘 다 합류한 뒤에 끊겼다 —— 첫째 · 둘째 합류 시각의 가운데에서 끊는다
 class CutLead extends Forced:
-	var cut_at := 1.2      # 대표 예고 후 이 초에 대표를 끊는다
+	var cut_at := 1.2      # 대표 예고 후 이 초에 대표를 끊는다 (예고 때 대표 기 모으기 길이로 다시 정한다)
 	var t_warn := -1.0
 	var did := false
 
 	func _fire_winds() -> void:
 		if t_warn < 0.0 and not _wind.is_empty():
 			t_warn = _tm
+			for u in _wind.keys():
+				if _wind_grp.has(u) and _wind_grp[u].lead == u:
+					var ja: Array = RtBattle.inyeon_join_at
+					cut_at = (float(_wind[u]) - _tm) * (float(ja[0]) + float(ja[1])) * 0.5
 		if not did and t_warn >= 0.0 and _tm - t_warn >= cut_at - 0.001:
 			did = true
 			for u in _wind.keys():
@@ -218,7 +223,7 @@ func _run_cut() -> String:
 	# 11/12: 첫 합동(대표 첫 예고 뒤 2.6초 안)만 센다 —— 진형이 바뀌면 전투 뒤쪽에 다른 합동이 또 나올 수 있다
 	var t0w := float(warns[0].get("tm", 0.0)) if not warns.is_empty() else 0.0
 	var joins1 := joins.filter(func(e): return float(e.get("tm", 0.0)) <= t0w + 2.6 and str(e.get("lead", "")) == str(warns[0].get("a", "")))
-	_ok(joins1.size() == 1, "대표가 +1.2초에 끊기면 합류1(+0.8)만 합류 (지금 %d)" % joins1.size())
+	_ok(joins1.size() == 1, "대표가 첫째 · 둘째 합류 사이(+%.2f초)에 끊기면 합류1만 합류 (지금 %d)" % [bt.cut_at, joins1.size()])
 	_ok(not first.is_empty() and not first.has("lead") and not first.has("mates"), "합류한 장수는 보통 고유기로 쏜다")
 	return "합류 %d · 끊김 %d · 첫 발동 항목 %s" % [joins.size(), cuts.size(), str(first.get("inyeon", "-"))]
 
@@ -329,7 +334,8 @@ func _theme_checks() -> void:
 		var dur: float = w2[0].wait
 		for i in 3:
 			print("   합류 %d %s +%.2fs" % [i, j2[i].a, j2[i].tm - t0])
-			_ok(absf((j2[i].tm - t0) - dur * [0.24, 0.48, 0.72][i]) <= 0.06, "4명 합류 시각 %d" % i)
+			var dj: float = (j2[i].tm - t0) - dur * [0.24, 0.48, 0.72][i]      # 12/6 합류는 예약 시각 뒤 첫 틱(TICK 0.1초)에 붙는다 —— 기 모으기가 2.5 → 1.95초로 짧아져 ±0.06 안에 안 들었다
+			_ok(dj >= -0.01 and dj <= RtBattle.TICK + 0.01, "4명 합류 시각 %d (어긋남 %+.2f)" % [i, dj])
 		_ok(u2[0].get("mates", []).size() == 3, "4명 합동")
 	_ok(int(r2.bt.stats.get("inyeon_n4", 0)) >= 1 and int(r2.bt.stats.get("inyeon_up", 0)) >= 1, "stats 4명 · 초월 연쇄")
 	_ok(not r2.bt._gain_up.is_empty(), "같은 인연 초월 기 충전 가속 대상")
