@@ -115,7 +115,7 @@ func _ready() -> void:
 	var tx := _texts(sec)
 	ok(sec != null and rows.size() == 5 and rows.map(func(n): return str(n.get_meta("kit_slot"))) == Kit.SLOTS, "불멸 정보창 —— 키트 다섯 줄 Q · W · E · R · P (%d)" % rows.size())
 	ok(_buttons(sec).is_empty() and _find(sec, "KitUpLine") == null and _find(sec, "KitRuleRow") == null, "강화 버튼 · 「강화 · 이름 ▸」 · 칸 현황 없음")
-	ok(tx.contains("Q·W·E 일반기술 · R 고유기 · P 고유 특기") and not tx.contains("가진 " + Kit.CUR_N) and not tx.contains("모자람"), "머리 —— 있는 칸 안내(11/29 「강화는 신화 장수만」 대신) · 가진 전공 · 부족 문구 없음")
+	ok(not tx.contains("Q·W·E 일반기술") and not tx.contains("가진 " + Kit.CUR_N) and not tx.contains("모자람"), "머리 —— 칸 안내 줄 없음(12/6 머리 단순화) · 가진 전공 · 부족 문구 없음")
 	var up_leak := Kit.SLOTS.filter(func(sl): return tx.contains(str(Kit.cell(imm, sl).get("up", {}).get("n", "@@"))))
 	ok(up_leak.is_empty() and Kit.SLOTS.all(func(sl): return tx.contains(str(UI.kit_text(imm, sl).name))), "기술 이름은 보이고 강화 이름 · 효과는 없다 %s" % str(up_leak))
 	ok(_find(gs._sheet_body, "SkillsSection") == null, "일반 기술 묶음 대신 키트 줄 (신화와 같은 모양)")
