@@ -216,7 +216,7 @@ func _hand(hv: VBoxContainer, keys: Array) -> void:
 	var run: Run = gs.run
 	if sel != "":
 		var sh := UI.hbox(UI.SP_S)
-		var sl := UI.rich("[color=#D9A64B][b]%s[/b] 을(를) 골랐다 — 놓을 칸을 누른다[/color]" % DB.C[sel].name, UI.FS_BODY)
+		var sl := UI.rich("[color=#D9A64B][b]%s[/b]%s 골랐다 — 놓을 칸을 누른다[/color]" % [DB.C[sel].name, Battle.eul(DB.C[sel].name).right(1)], UI.FS_BODY)
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sh.add_child(sl)

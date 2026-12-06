@@ -366,6 +366,8 @@ func _check_invite() -> void:
 		return
 	if online != null and (online.in_game or not online.room.is_empty()):
 		return
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):      # 헤드리스(서버 · 시험)엔 클립보드가 없다 —— ERROR 줄을 막는다
+		return
 	var t := DisplayServer.clipboard_get()
 	if t == "" or t == Online.invite_seen or Online.parse_invite(t).is_empty():
 		return

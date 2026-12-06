@@ -3006,7 +3006,7 @@ func _paeup_sea_tick(cp: String) -> void:
 			inflict(z, o, "burn", _fire_burn(z), int(DB.PSV.fire.burn.dur))
 			burned.append(o)
 	if not burned.is_empty():
-		L("sk", "불바다가 %s을(를) 휘감는다" % ", ".join(burned.map(func(o): return nm(o))), {"fx": "skill", "a": z.key, "name": "불바다", "kind": "int",
+		L("sk", "불바다가 %s 휘감는다" % eul(", ".join(burned.map(func(o): return nm(o)))), {"fx": "skill", "a": z.key, "name": "불바다", "kind": "int",
 			"sea_targets": burned.map(func(o): return o.key), "area": [{"k": "circle", "x": sea.x, "y": sea.y, "r": SEA_R}]})
 
 
@@ -3036,7 +3036,7 @@ func _paeup_kin(d: Unit) -> void:
 	d.morale = minf(MORALE_MAX, d.morale + 10.0)
 	z.heal += g / 300.0
 	z.htr += g
-	L("hl", "%s의 한실부흥 —— 아군 %s을(를) 일으켜 세운다 — 병력 +%s" % [nm(z), nm(d), num(g)], {"fx": "heal", "f": d.key, "n": g,
+	L("hl", "%s의 한실부흥 —— 아군 %s 일으켜 세운다 — 병력 +%s" % [nm(z), eul(nm(d)), num(g)], {"fx": "heal", "f": d.key, "n": g,
 		"kin_by": z.key, "kin_ratio": d.troops / d.max})
 
 

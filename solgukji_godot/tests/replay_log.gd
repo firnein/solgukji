@@ -44,8 +44,8 @@ class OrigRun extends Run:
 	const PV_MUL := 1.08
 	const MYTH := 1.3
 
-	func new_game(seed_value := -1) -> void:
-		super.new_game(seed_value)
+	func new_game(seed_value := -1, with_bots := true) -> void:
+		super.new_game(seed_value, with_bots)
 		var t := RandomNumberGenerator.new()      # 봇 실력은 판을 열자마자 뽑는다 —— 같은 시드로 그때 범위에서 다시 뽑는다
 		t.seed = rng.seed
 		for b in bots:
@@ -137,8 +137,8 @@ class EvalRun extends Run:
 			return int(horde[clampi(day, 0, 6)])
 		return super.quest_horde_n()
 
-	func new_game(seed_value := -1) -> void:
-		super.new_game(seed_value)
+	func new_game(seed_value := -1, with_bots := true) -> void:
+		super.new_game(seed_value, with_bots)
 		if skill.size() == 2:
 			var t := RandomNumberGenerator.new()
 			t.seed = rng.seed

@@ -430,6 +430,8 @@ static func parse_invite(t: String) -> Dictionary:
 
 ## 지금 클립보드의 초대 (없으면 {}) —— 이미 그 방에 있으면 없는 것으로
 func clip_invite() -> Dictionary:
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		return {}
 	var inv := parse_invite(DisplayServer.clipboard_get())
 	if not inv.is_empty() and str(room.get("code", "")) == str(inv.code):
 		return {}
@@ -1641,7 +1643,7 @@ func _unpin_claimed(old: Run, r: Run) -> void:
 			continue
 		if gs.forge_tree.pinned(str(k)):
 			gs.forge_tree.drop(str(k))
-			gs.toast("%s이(가) %s에게 등용되어 갈무리가 해제되었습니다" % [DB.C[k].name, str(e.by)], "bad")
+			gs.toast("%s %s에게 등용되어 갈무리가 해제되었습니다" % [Battle.ga(DB.C[k].name), str(e.by)], "bad")
 	# 11/25 갈무리 목표의 재료가 방금 잠겼다 —— 목표는 남기고(목표 줄에 까닭 · 「모두 조합」 꺼짐) 알린다
 	for pk in gs.forge_tree.pins:
 		if old.mat_block(str(pk)) == "" and r.mat_block(str(pk)) != "":

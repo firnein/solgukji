@@ -1298,7 +1298,7 @@ func _scholar_aura(u, al: Array, fo: Array) -> void:
 			_stat("sig_def_weak")
 			if u.sg.get("dw") != weak:
 				u.sg["dw"] = weak
-				_say_gap(u, "dw", "%s을(를) 감싼다" % b.nm(weak), 6.0)
+				_say_gap(u, "dw", "%s 감싼다" % Battle.eul(b.nm(weak)), 6.0)
 	if v(u, "ward_aura") > 0.0:      # 보국 —— 아주 넓은 범위의 방어 결계
 		var hit := _near(u, al, R_AURA * WARD_R)
 		for o in hit:
@@ -1403,7 +1403,7 @@ func cav_pierce(a, best) -> void:
 
 ## 묶음 한 번 (bind 굴림이 맞았을 때)
 func cav_bind(a, d) -> void:
-	_cav(a, "bind", "포박 —— %s을(를) 묶었다" % b.nm(d))
+	_cav(a, "bind", "포박 —— %s 묶었다" % Battle.eul(b.nm(d)))
 
 
 ## 쓰러뜨림 (on_kill 맨 앞)
@@ -1411,7 +1411,7 @@ func cav_kill(k, victim) -> void:
 	if v(k, "chain") > 0.0:
 		_cav(k, "chain")      # 말풍선은 on_kill 의 무쌍이 낸다
 	if v(k, "amp_kill") > 0.0:
-		_cav(k, "amp_kill_on", "기세 —— %s을(를) 무너뜨렸다" % b.nm(victim), 4.0)
+		_cav(k, "amp_kill_on", "기세 —— %s 무너뜨렸다" % Battle.eul(b.nm(victim)), 4.0)
 
 
 ## 맞은 뒤 (맞은 쪽 키)
@@ -1597,7 +1597,7 @@ func _special_hit(a, d) -> void:
 		_sp(a, "breach_hit", "%s의 본진을 꿰뚫었다 —— 적 %d부대가 흔들린다" % [b.nm(d), n])
 	elif kind == "rescue":
 		d.sg["back"] = tm + RESCUE_PUSH      # 아군을 치던 적이 물러선다 (표적은 그대로 —— 뒤로 밀린다)
-		_sp(a, "rescue_hit", "%s을(를) 떼어 냈다" % b.nm(d))
+		_sp(a, "rescue_hit", "%s 떼어 냈다" % Battle.eul(b.nm(d)))
 
 
 ## 주기 (tick 끝) —— 착지 · 돌파 · 구출 · 호령 · 거짓 항복 · 포위 돌파 · 할수기포
@@ -1631,7 +1631,7 @@ func _special_tick() -> void:
 				u.sg["ftg"] = best
 				u.sg["ftk"] = "breach"
 				u.sg["ftg_t"] = tm + BREACH_HOLD
-				_sp(u, "breach", "%s을(를) 향해 적진을 가른다" % b.nm(best))
+				_sp(u, "breach", "%s 향해 적진을 가른다" % Battle.eul(b.nm(best)))
 	for u in who.get("rescue", []):      # 조운 —— 무너지는 아군을 치는 적에게
 		if not u.alive or u.sg.has("ftg") or tm < float(u.sg.get("rs_cd", 0.0)) or not _due(u, "rs_chk", 1.0):
 			continue
@@ -1661,7 +1661,7 @@ func _special_tick() -> void:
 		if g > 0.0:
 			hurt.morale += g
 			u.hmo += g
-		_sp(u, "rescue", "%s을(를) 구하러 적진을 가른다" % b.nm(hurt))
+		_sp(u, "rescue", "%s 구하러 적진을 가른다" % Battle.eul(b.nm(hurt)))
 	for u in who.get("bridge", []):      # 장비 —— 둘레에 적이 몰리면 호령
 		if not u.alive or tm < float(u.sg.get("br_cd", 0.0)) or not _due(u, "br_chk", 0.5):
 			continue
