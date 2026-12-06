@@ -5,6 +5,7 @@ const RoomLog := preload("res://scripts/net/room_log.gd")
 ## ② 자리 비움이 아닌 접속자가 모두 준비면 바로 · 접속자가 모두 자리 비움이면 짧은 타이머(AWAY_SEC)만 —— 명령을 하나라도 보내면 다시 기다린다. 모두 끊긴 방은 시간을 채운다
 ## ③ bot_fill 기록은 한 사람 · 한 페이즈에 한 줄
 ## ④ 끊긴 채 하루(3페이즈)가 지나면 탈락(순위가 정해진다) —— 그 전에 돌아오면 셈이 처음부터
+## ⑤ 끊긴 사람이 같은 페이즈에 민심도 바닥났으면(모두 함께 무너짐) '최후 1인 살리기'가 그 사람을 1위로 남기지 않는다 (net 점검: 끊긴 시험1 천하 통일)
 
 const DIR := "user://playlog_online_botproxy"
 
@@ -32,6 +33,7 @@ func _ready() -> void:
 		_afk_rules()
 		_off_rules()
 	Run.tac_on = tac0
+	_off_revive()
 	_fill_lines()
 	print("FAIL: ", fails if not fails.is_empty() else "없음")
 	get_tree().quit(1 if not fails.is_empty() else 0)
@@ -171,6 +173,31 @@ func _off_rules() -> void:
 			_fail("접속해 있는 사람이 같이 탈락했다")
 		r.rlog = null
 		print("끊김 탈락 점검 —— 다시 끊김 %s: %d번째 페이즈에 탈락 · 순위 %s" % [str(back), out_at, str(ov.get("rank") if ov != null else "-")])
+
+
+## ⑤ 모두 함께 무너진 페이즈 —— 끊긴 지 하루가 지난 사람은 전투 직전 민심(hp0)이 가장 높아도 살아남지 않는다
+func _off_revive() -> void:
+	var r := _room("OFFREV")
+	r.remove_peer(2)
+	r.seats[1]["off_at"] = r.day_no() - Room.OFF_OUT_PHASES
+	for i in r.seats.size():
+		var o: Dictionary = r.seats[i]
+		o["hp0"] = 50 if i == 1 else 10
+		if o.human:
+			o.run.over = {"win": false, "msg": "민심이 바닥났다"}
+		else:
+			o.bot.hp = 0
+	r._off_out()
+	r._reap()
+	var alive := r.seats.filter(func(o): return not o.dead)
+	if not r.seats[1].dead:
+		_fail("끊긴 채 하루 지난 사람이 함께 무너진 페이즈에 살아남았다 (최후 1인 살리기)")
+	elif not bool(r.seats[1].run.over.get("off", false)):
+		_fail("함께 무너진 끊긴 사람의 over 에 off 가 없다: %s" % str(r.seats[1].run.over))
+	if alive.size() != 1:
+		_fail("함께 무너진 뒤 남은 자리 %d (기대 1)" % alive.size())
+	r.rlog = null
+	print("함께 무너짐 점검 —— 끊긴 사람 탈락 %s · 남은 자리 %s" % [str(r.seats[1].dead), str(alive.map(func(o): return o.name))])
 
 
 ## ③ bot_fill 은 한 사람 · 한 페이즈에 한 줄 (끊긴 자리 —— 아침 끝 채우기와 저녁 준비 끝 채우기가 겹치던 것)
