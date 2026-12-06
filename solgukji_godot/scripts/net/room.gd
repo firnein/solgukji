@@ -61,7 +61,8 @@ const FORM_CMDS := ["place", "unplace", "swap", "set_form", "set_tac", "auto_dep
 const DEATH_OPTIONS := [3, 5, 10]
 ## 11/26 사용자: "민심 배율도 옵션으로, 온라인에서" —— 패배 민심 피해 배율 (create 의 hp, 없거나 이상하면 1.0). 사람 자리의 Run.hp_rule 과 봇 피해(_bot_hit)에 곱한다
 const HP_OPTIONS := [0.5, 1.0, 1.5, 2.0]
-const OFF_OUT_PHASES := 3     # 12/6 끊긴 채 이만큼(하루 = 3페이즈) 지나면 탈락 (_off_out)
+const AWAY_SEC := 20.0        # 12/6 접속한 사람이 모두 자리 비움(afk)이면 단계마다 이만큼만 기다린다 (_nobody_to_wait)
+const OFF_OUT_PHASES := 3    # 12/6 끊긴 채 이만큼(하루 = 3페이즈) 지나면 탈락 (_off_out)
 const STAGE_SHORT :={"morning": "준비", "noon": "토벌", "evening_prep": "대전 준비", "evening": "대전"}      # 소식의 시점 글 (Online.STAGE_SHORT 와 같다)
 
 var server                    # MatchServer —— send(peer, msg)
@@ -76,7 +77,8 @@ var alone := ""               # "" · "ask"(혼자 남아 계속할지 묻는 �
 var stage := "lobby"          # lobby · morning · noon · evening_prep · evening · over
 var stage_no := 0             # 단계가 바뀔 때마다 1씩 —— 늦게 온 '준비 완료'를 거른다
 var stage_end := 0.0
-var stage_len_now := 0.0      # 지금 단계의 전체 길이 (초) —— 방 정보 stage_len (휴대폰이 5초 경고를 단계 길이에 맞춘다)
+var stage_t0 := 0.0           # 12/6 지금 단계가 열린 시각 —— 자리 비운 사람만 남았을 때의 짧은 타이머(AWAY_SEC)
+var stage_len_now := 0.0     # 지금 단계의 전체 길이 (초) —— 방 정보 stage_len (휴대폰이 5초 경고를 단계 길이에 맞춘다)
 var noon_end_sent := false    # 토벌 종료 알림(4일차 첫 단계)을 보냈나 —— 한 판에 한 번
 var day := 0
 var phase := 0
@@ -416,6 +418,7 @@ func _stage(st: String) -> void:
 	var len := stage_len(mode, st, day)
 	stage_len_now = len
 	stage_end = now() + len
+	stage_t0 = now()
 	for s in seats:
 		if s.human:
 			s.ready = false
@@ -472,10 +475,16 @@ func _away(s: Dictionary) -> bool:
 	return s.peer >= 0 and s.get("afk", false) and not s.acted and not s.ready
 
 
-## 12/6 기다릴 사람이 없어도 바로 넘길까 —— 접속한 사람이 있으면(모두 봇 대행 · 자리 비움) 타이머를 기다리지 않는다.
+## 12/6 기다릴 사람이 없을 때 넘길까 —— 접속한 사람 중 자리 비움(afk)이 아닌 사람이 있으면 바로.
+## 접속한 사람이 모두 자리 비움이면 짧은 타이머(AWAY_SEC)만 —— 돌아올 틈은 주되 단계 시간을 다 쓰지 않는다.
 ## 모두 끊긴 방은 그대로 시간을 채운다 (돌아올 틈 —— 끊긴 채 하루가 지나면 탈락, OFF_OUT_PHASES)
 func _nobody_to_wait() -> bool:
-	return humans().any(func(s): return s.peer >= 0)
+	var here := humans().filter(func(s): return s.peer >= 0)
+	if here.is_empty():
+		return false
+	if here.any(func(s): return not s.get("afk", false)):
+		return true
+	return now() >= stage_t0 + AWAY_SEC
 
 
 ## 사람이 나 혼자 남았나 —— 다른 사람이 모두 멸망했거나 나갔다(토큰 끊김). 2명 이상이던 방에서 한 번만 묻는다 (결정 ④)
@@ -515,7 +524,7 @@ func tick() -> void:
 	_status_sync()
 	_spec_sync()      # 11/21 관전 목록
 	var live := _waiting()
-	var all_ready := live.all(func(s): return s.ready) if not live.is_empty() else _nobody_to_wait()      # 12/6 봇 대행(끊김 · 자리 비움)만 남았으면 바로 (기록 JUS6: 자리 비운 사람 하나에 하루 8.8분)
+	var all_ready := live.all(func(s): return s.ready) if not live.is_empty() else _nobody_to_wait()      # 12/6 봇 대행(끊김 · 자리 비움)만 남았으면 바로 · 자리 비운 사람만 접속해 있으면 AWAY_SEC (기록 JUS6: 자리 비운 사람 하나에 하루 8.8분)
 	if now() < stage_end and not all_ready:
 		return
 	match stage:

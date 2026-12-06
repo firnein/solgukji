@@ -2,7 +2,7 @@ extends Node
 const RoomLog := preload("res://scripts/net/room_log.gd")
 ## 12/6 봇 대행 점검 (기록 20261204_104404_JUS6) —— 가짜 서버로 Room 을 직접 돌린다. 실행: godot --headless --path . res://tests/botproxy.tscn
 ## ① 자리 비움(접속했지만 준비 단계 내내 아무것도 안 함): 봇이 대신한 뒤 이어지는 대전 · 다음 준비에서 기다리지 않는다 (저녁 준비 끝 빈 편성 채우기가 auto 를 풀지 않는다)
-## ② 봇 대행(끊김 · 자리 비움)만 남으면 타이머를 기다리지 않고 바로 넘어간다 —— 명령을 하나라도 보내면 다시 기다린다. 모두 끊긴 방은 시간을 채운다
+## ② 자리 비움이 아닌 접속자가 모두 준비면 바로 · 접속자가 모두 자리 비움이면 짧은 타이머(AWAY_SEC)만 —— 명령을 하나라도 보내면 다시 기다린다. 모두 끊긴 방은 시간을 채운다
 ## ③ bot_fill 기록은 한 사람 · 한 페이즈에 한 줄
 ## ④ 끊긴 채 하루(3페이즈)가 지나면 탈락(순위가 정해진다) —— 그 전에 돌아오면 셈이 처음부터
 
@@ -106,12 +106,22 @@ func _afk_rules() -> void:
 	# 사람1 이 끊겼다 —— 남은 것은 자리 비운 사람2 뿐: 바로 넘어간다
 	_heal(r)
 	r.remove_peer(1)
-	var no0 := r.stage_no
+	# 12/6 접속한 사람이 모두 자리 비움이면 바로 넘기지 않고 짧은 타이머(AWAY_SEC)만
 	var n := 0
-	while n < 4 and _tick_early(r):
-		n += 1
+	for k in 3:
+		if r.stage == "over":
+			break
+		r.stage_t0 = Room.now()
+		if _tick_early(r):
+			_fail("자리 비운 사람만 남았는데 짧은 타이머도 없이 넘어갔다 (%s)" % r.stage)
+			continue
+		r.stage_t0 = Room.now() - Room.AWAY_SEC - 0.1
+		if _tick_early(r):
+			n += 1
+		else:
+			_fail("자리 비운 사람만 남았는데 AWAY_SEC 가 지나도 단계 시간을 기다린다 (%s)" % r.stage)
 	if n < 2:
-		_fail("봇 대행만 남았는데 타이머를 기다린다 (넘어간 단계 %d)" % n)
+		_fail("자리 비움 짧은 타이머로 넘어간 단계 %d" % n)
 	# 사람2 가 돌아와 명령을 하면 다시 기다린다
 	if r.stage != "over":
 		if r.stage != "morning":
@@ -129,7 +139,7 @@ func _afk_rules() -> void:
 		_fail("모두 끊긴 방이 타이머를 기다리지 않는다")
 	r.rlog = null
 	r2.rlog = null
-	print("자리 비움 · 봇 대행 점검 끝 —— 바로 넘어간 단계 %d" % n)
+	print("자리 비움 · 봇 대행 점검 끝 —— 짧은 타이머로 넘어간 단계 %d" % n)
 
 
 ## 끊긴 사람: 하루(3페이즈) 지나면 탈락 · 그 전에 돌아오면 셈이 처음부터
