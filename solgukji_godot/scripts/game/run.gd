@@ -3346,11 +3346,11 @@ func tk_day_end() -> void:
 	if not tk_offer.is_empty():
 		var id := str(tk_offer[0])
 		pick_tac(id)
-		toasts.append(["안 고른 군략 3택1 —— 「%s」 을(를) 받았다" % id, "gain"])
+		toasts.append(["안 고른 군략 3택1 —— 「%s」%s 받았다" % [id, Battle.eul(id).substr(id.length())], "gain"])
 	if not rs_offer.is_empty():
 		var rid := str(rs_offer[0])
 		pick_res(rid)
-		toasts.append(["안 고른 연구 3택1 —— 「%s」 을(를) 받았다" % rid, "gain"])
+		toasts.append(["안 고른 연구 3택1 —— 「%s」%s 받았다" % [rid, Battle.eul(rid).substr(rid.length())], "gain"])
 	var gd := int(tk_perm.get("grain_day", 0))
 	if gd > 0:
 		grain += gd

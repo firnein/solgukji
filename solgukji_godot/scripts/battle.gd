@@ -443,6 +443,7 @@ static func jong(w: String) -> bool:
 
 static func ga(w: String) -> String: return w + ("이" if jong(w) else "가")
 static func eul(w: String) -> String: return w + ("을" if jong(w) else "를")
+static func eun(w: String) -> String: return w + ("은" if jong(w) else "는")
 static func nm(u: Unit) -> String: return ("적 " if u.camp == "B" else "") + u.c.name
 
 

@@ -757,8 +757,8 @@ func lock_reason(r: Run, m: String, a: Array) -> String:
 	var nm: String = DB.C[k].name if DB.C.has(k) else k
 	var e = r.locked[k]
 	if e is Dictionary and e.has("by"):
-		return "장수 선점제 —— %s은(는) %s 세력이 먼저 등용해 등용할 수 없습니다" % [nm, str(e.by)]
-	return "장수 사망룰 —— %s은(는) 이번 판에 사망해 등용할 수 없습니다" % nm
+		return "장수 선점제 —— %s %s 세력이 먼저 등용해 등용할 수 없습니다" % [Battle.eun(nm), str(e.by)]
+	return "장수 사망룰 —— %s 이번 판에 사망해 등용할 수 없습니다" % Battle.eun(nm)
 
 
 ## 판매 · 구매 거부 까닭 (11/13) —— 옵션이 꺼진 방 · 없는 장수 · 군량 부족. "" 이면 거부 아님

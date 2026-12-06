@@ -87,7 +87,7 @@ func is_dead(k: String) -> bool:
 
 func toggle(k: String) -> void:
 	if not pins.has(k) and is_dead(k):
-		gs.toast("%s은(는) 이번 판에 사망해 갈무리할 수 없습니다" % DB.C[k].name, "bad")
+		gs.toast("%s 이번 판에 사망해 갈무리할 수 없습니다" % Battle.eun(str(DB.C[k].name)), "bad")
 		return
 	if pins.has(k):
 		pins.erase(k)
