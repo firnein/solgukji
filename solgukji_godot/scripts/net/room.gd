@@ -1405,10 +1405,13 @@ func _off_out() -> void:
 	if not _mortal():
 		return
 	for s in humans():
-		if s.dead or s.peer >= 0 or not s.has("off_at") or s.run == null or s.run.over != null:
+		if s.dead or s.peer >= 0 or not s.has("off_at") or s.run == null:
 			continue
 		if day_no() - int(s.off_at) >= OFF_OUT_PHASES:
-			s.run.over = {"win": false, "msg": "접속이 끊긴 채 하루가 지나 탈락했다", "off": true}
+			if s.run.over == null:
+				s.run.over = {"win": false, "msg": "접속이 끊긴 채 하루가 지나 탈락했다", "off": true}
+			elif not s.run.over.win:      # 12/6 같은 페이즈에 민심도 바닥났으면 끊김 표시만 —— 안 그러면 _reap 의 '최후 1인 살리기'가 끊긴 사람을 1위로 남긴다 (net 점검: 끊긴 시험1 천하 통일)
+				s.run.over["off"] = true
 
 
 static func _off(o: Dictionary) -> bool:

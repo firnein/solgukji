@@ -205,6 +205,7 @@ func _on_msg(b: Dictionary, d: Dictionary) -> void:
 				print("  %s 접속 끊음 (2일차 · %s)" % [b.name, rm.stage])
 				await get_tree().create_timer(1.5).timeout
 				c.token = tok
+				c.want_back = true      # 12/6 끊김 뒤 자동 재접속은 back 참 (ui/online.gd 와 같게) —— 거짓이면 서버가 옛 자리를 봇에게 넘기고(drop_token) 판 끝 상태를 못 받는다
 				c.connect_to("ws://127.0.0.1:%d" % port)
 				b.back = true
 		"battles":
@@ -337,8 +338,10 @@ func _report(el: float, all_done: bool) -> void:
 		errors.append("점심(토벌) 단계가 %d번 (기대 %d = 토벌이 있는 일차의 아침 수 · Run.ONLINE_NOON_DAYS %d)" % [int(stage_count.get("noon", 0)), noon_want, Run.ONLINE_NOON_DAYS])
 	if all_done and not Run.tac_on and int(stage_count.get("evening_prep", 0)) != 0:      # 11/27 군략이 꺼지면 대전 준비(군략만 고치는 단계)는 없다
 		errors.append("군략이 꺼졌는데 대전 준비 단계가 %d번 왔다" % int(stage_count.get("evening_prep", 0)))
-	if all_done and (int(stage_count.get("morning", 0)) < 22 or (Run.tac_on and int(stage_count.get("evening_prep", 0)) < 22)):
-		errors.append("준비 %d번 · 대전 준비 %d번 (기대 22 이상 —— 7일이 지나도 이어진다)" % [int(stage_count.get("morning", 0)), int(stage_count.get("evening_prep", 0))])
+	# 12/6 점검 모드는 7일차까지(TEST_MORTAL_DAY × 3 페이즈) 멸망이 없다 —— 첫 멸망 셈은 7일차 저녁이 끝나 8일차로 넘어갈 때라 모두 함께 무너지면 8일차 아침 없이 끝난다 (예전 '22 이상'은 재접속 실패로 판이 늘 시간초과라 한 번도 셈하지 않았다)
+	var mw := Room.TEST_MORTAL_DAY * 3
+	if all_done and (int(stage_count.get("morning", 0)) < mw or end_day <= Room.TEST_MORTAL_DAY or (Run.tac_on and int(stage_count.get("evening_prep", 0)) < mw)):
+		errors.append("준비 %d번 · 대전 준비 %d번 · 끝난 일차 %d (기대 %d 이상 · %d일차 이후 —— 7일이 지나도 이어진다)" % [int(stage_count.get("morning", 0)), int(stage_count.get("evening_prep", 0)), end_day, mw, Room.TEST_MORTAL_DAY + 1])
 	print("  끝난 일차 %d · 천하 통일 %s" % [end_day, winner])
 	print("  상태 아이콘(act_st) %d번 받음" % act_st_n)
 	if all_done and act_st_n == 0:
