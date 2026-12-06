@@ -23,9 +23,14 @@ func _fail(s: String) -> void:
 
 
 func _ready() -> void:
+	# 12/6 11/27 부터 군략이 기본 꺼짐(Run.tac_on = false) —— 대전 준비(evening_prep) 단계가 없다.
+	# 단계 흐름 · 명령 규칙은 대전 준비가 있는 길(군략 켜짐)을 그대로 점검하고, 타이머 · 건너뛰기는 지금 규칙(꺼짐)으로 본다
+	var tac0 := Run.tac_on
+	Run.tac_on = true
 	_stages_and_ready()
-	_timer_rules()
 	_cmd_rules()
+	Run.tac_on = tac0
+	_timer_rules()
 	_hp_rules()
 	_reward_rules()
 	_mvp_rules()
@@ -180,14 +185,14 @@ func _timer_rules() -> void:
 	for m in ["fast", "normal"]:
 		for d in 7:
 			var late := d >= Run.ONLINE_NOON_DAYS
-			var want := {"morning": 45.0 if late else 75.0, "noon": 75.0, "evening_prep": 10.0, "evening": 100.0}      # 11/16 대전 준비 10초 복원 (군략만)
+			var want := {"morning": 45.0 if late else 75.0, "noon": 75.0, "evening_prep": 10.0 if Run.tac_on else 0.0, "evening": 100.0}      # 11/16 대전 준비 10초 복원 (군략만) · 11/27 군략이 꺼지면 0 (단계 없음)
 			for st in want:
 				if Room.stage_len(m, st, d) != float(want[st]):
 					_fail("%s %d일차 %s 길이 %s (기대 %s)" % [m, d + 1, st, str(Room.stage_len(m, st, d)), str(want[st])])
 	for d in 7:
-		if Room.stage_len("test", "morning", d) != 1.0 or Room.stage_len("test", "evening_prep", d) != 0.5:
+		if Room.stage_len("test", "morning", d) != 1.0 or Room.stage_len("test", "evening_prep", d) != (0.5 if Run.tac_on else 0.0):
 			_fail("점검 모드 타이머가 일차마다 같지 않다 (%d일차)" % (d + 1))
-	if Room.cut_text("fast") != "준비 45초 · 대전 준비 10초":
+	if Room.cut_text("fast") != ("준비 45초 · 대전 준비 10초" if Run.tac_on else "준비 45초"):
 		_fail("cut_text(fast) = %s" % Room.cut_text("fast"))
 	if Room.sec_text(60.0) != "1분" or Room.sec_text(15.0) != "15초" or Room.sec_text(0.5) != "0.5초":
 		_fail("sec_text")
@@ -503,8 +508,8 @@ func _prep_skip() -> void:
 	for i in 2:
 		r.add_human(i + 1, "사람%d" % (i + 1), "tk%d" % i)
 	r.start()
-	if not bool(r.info(0).get("prep", false)):      # 11/16 사용자: 토벌 뒤 · 대전 전에 군략을 바꿀 수 있게 대전 준비 20초를 되살렸다
-		_fail("빠른 모드 방 정보 prep 이 false")
+	if bool(r.info(0).get("prep", false)) != Run.tac_on:      # 11/16 대전 준비(군략만) 되살림 → 11/27 군략이 꺼지면 다시 없음
+		_fail("빠른 모드 방 정보 prep 이 %s (군략 %s)" % [str(r.info(0).get("prep")), str(Run.tac_on)])
 	var seen := []
 	for k in 60:
 		if r.stage == "over":
@@ -520,6 +525,7 @@ func _prep_skip() -> void:
 		r.tick()
 		if r.day >= 3 and r.phase >= 1:
 			break
-	if seen.slice(0, 5) != ["morning", "noon", "evening_prep", "evening", "morning"]:
+	var want_seq := ["morning", "noon", "evening_prep", "evening", "morning"] if Run.tac_on else ["morning", "noon", "evening", "morning"]
+	if seen.slice(0, want_seq.size()) != want_seq:
 		_fail("빠른 모드 단계 순서 %s" % str(seen.slice(0, 6)))
 	print("대전 준비 건너뛰기 —— 단계 %s … 끝 %d일차" % [str(seen.slice(0, 4)), r.day + 1])

@@ -294,7 +294,7 @@ func _send_rooms(id: int) -> void:
 		var r: Room = rooms[code]
 		if not r.started:
 			lst.append({"code": code, "host": r.seats[0].name if not r.seats.is_empty() else "", "n": r.humans().size(),
-				"max": r.max_seats, "mode": r.mode, "mode_n": Room.MODES[r.mode].n, "noquest": not r.quest_on})
+				"max": r.max_seats, "mode": r.mode, "mode_n": Room.MODES[r.mode].n, "noquest": not r.quest_on, "hp": r.hp_mul})      # 12/6 민심 피해 배율 —— 방 목록에 「민심 피해 ×N」
 	send(id, {"t": "rooms", "list": lst})
 
 

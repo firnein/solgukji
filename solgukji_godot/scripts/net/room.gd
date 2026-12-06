@@ -61,7 +61,8 @@ const FORM_CMDS := ["place", "unplace", "swap", "set_form", "set_tac", "auto_dep
 const DEATH_OPTIONS := [3, 5, 10]
 ## 11/26 사용자: "민심 배율도 옵션으로, 온라인에서" —— 패배 민심 피해 배율 (create 의 hp, 없거나 이상하면 1.0). 사람 자리의 Run.hp_rule 과 봇 피해(_bot_hit)에 곱한다
 const HP_OPTIONS := [0.5, 1.0, 1.5, 2.0]
-const STAGE_SHORT := {"morning": "준비", "noon": "토벌", "evening_prep": "대전 준비", "evening": "대전"}      # 소식의 시점 글 (Online.STAGE_SHORT 와 같다)
+const OFF_OUT_PHASES := 3     # 12/6 끊긴 채 이만큼(하루 = 3페이즈) 지나면 탈락 (_off_out)
+const STAGE_SHORT :={"morning": "준비", "noon": "토벌", "evening_prep": "대전 준비", "evening": "대전"}      # 소식의 시점 글 (Online.STAGE_SHORT 와 같다)
 
 var server                    # MatchServer —— send(peer, msg)
 var code := ""
@@ -243,6 +244,8 @@ func remove_peer(peer: int, why := "disconnect") -> void:
 	else:
 		seats[i].peer = -1          # 자리는 남는다 —— 봇이 이어받고, 다시 들어오면 넘겨받는다
 		seats[i].ready = false
+		if not seats[i].has("off_at"):
+			seats[i]["off_at"] = day_no()      # 12/6 끊긴 페이즈 —— 끊긴 채 OFF_OUT_PHASES 가 지나면 탈락 (_off_out)
 		_mirror()
 		push_all()
 	if humans().filter(func(s): return s.peer >= 0).is_empty():
@@ -288,6 +291,8 @@ func reattach(peer: int, token: String, rec := true) -> bool:
 	for s in seats:
 		if s.human and s.token == token:
 			s.peer = peer
+			s.erase("off_at")
+			s["afk"] = false      # 돌아왔다 —— 자리 비움도 풀고 다시 기다린다
 			if s.get("rec", false) and not rec:      # 돌아오며 동의를 철회했다 —— 그 자리의 기록은 여기서 멈춘다 (켜는 쪽은 없다: 이미 지난 판은 못 남긴다)
 				s.rec = false
 				if started and rlog != null and s.run != null:
@@ -447,6 +452,8 @@ func _live() -> Array:
 			return false
 		if stage in WATCH_STAGES and s.get("auto", false):
 			return false      # 11/11 직전 준비를 봇이 대신 했다(단계 내내 아무 행동 없음 = 자리를 비움) —— 전투를 다 보기를 기다리지 않는다
+		if stage in ACT_STAGES and _away(s):
+			return false      # 12/6 지난 준비 단계를 통째로 비운 사람(afk)은 이번 준비도 기다리지 않는다 —— 명령 · 준비를 하나라도 보내면 다시 기다린다
 		return not s.dead or (stage in WATCH_STAGES and not s.battles.is_empty()))
 
 
@@ -456,8 +463,19 @@ func _live() -> Array:
 func _waiting() -> Array:
 	var live := _live()
 	if live.is_empty() and stage in WATCH_STAGES:
-		live = humans().filter(func(s): return s.peer >= 0 and not s.battles.is_empty())
+		live = humans().filter(func(s): return s.peer >= 0 and not s.battles.is_empty() and not s.get("afk", false))      # 12/6 자리를 비운(afk) 사람은 빼고 —— 끊겼다 돌아온 사람만 기다린다
 	return live
+
+
+## 12/6 자리를 비운 사람 —— 접속은 해 있지만 지난 준비 단계 내내 아무것도 안 해 봇이 통째로 대신했고(afk), 이 단계에서도 아직 명령 · 준비가 없다
+func _away(s: Dictionary) -> bool:
+	return s.peer >= 0 and s.get("afk", false) and not s.acted and not s.ready
+
+
+## 12/6 기다릴 사람이 없어도 바로 넘길까 —— 접속한 사람이 있으면(모두 봇 대행 · 자리 비움) 타이머를 기다리지 않는다.
+## 모두 끊긴 방은 그대로 시간을 채운다 (돌아올 틈 —— 끊긴 채 하루가 지나면 탈락, OFF_OUT_PHASES)
+func _nobody_to_wait() -> bool:
+	return humans().any(func(s): return s.peer >= 0)
 
 
 ## 사람이 나 혼자 남았나 —— 다른 사람이 모두 멸망했거나 나갔다(토큰 끊김). 2명 이상이던 방에서 한 번만 묻는다 (결정 ④)
@@ -497,7 +515,7 @@ func tick() -> void:
 	_status_sync()
 	_spec_sync()      # 11/21 관전 목록
 	var live := _waiting()
-	var all_ready := not live.is_empty() and live.all(func(s): return s.ready)
+	var all_ready := live.all(func(s): return s.ready) if not live.is_empty() else _nobody_to_wait()      # 12/6 봇 대행(끊김 · 자리 비움)만 남았으면 바로 (기록 JUS6: 자리 비운 사람 하나에 하루 8.8분)
 	if now() < stage_end and not all_ready:
 		return
 	match stage:
@@ -842,8 +860,15 @@ func _fill(s: Dictionary, full_if_idle := true) -> void:
 	var idle: bool = s.peer < 0 or (full_if_idle and not s.acted)
 	# 11/11 봇이 대신했다 —— 이어지는 전투 보는 단계에서 기다리지 않는다 (_live).
 	# 11/21 명령 없이 '준비 완료'만 누른 사람은 자리에 있다 —— 대행으로 찍으면 혼자 하는 방에서 아무도 안 기다려 점심 75초 · 저녁 100초를 다 채웠다 (기록 18번, 준비 뒤 30~66초)
-	s["auto"] = s.peer < 0 or (idle and not s.ready)
-	if rlog != null and idle:      # 행동은 했지만 못 끝낸 사람의 빈 편성 채우기는 적지 않는다 —— 봇이 통째로 대신한 것만
+	# 12/6 자리 비움(afk)은 다음 단계로 이어진다 —— 저녁 준비 끝의 빈 편성 채우기(full_if_idle = false)가 auto 를 풀어 저녁 100초를 다 기다리던 것 (기록 JUS6).
+	# 명령 · 준비를 하나라도 하면(acted · ready) 풀린다
+	if full_if_idle:
+		s["afk"] = s.peer >= 0 and idle and not s.ready
+	else:
+		s["afk"] = s.get("afk", false) and not s.acted and not s.ready
+	s["auto"] = s.peer < 0 or (idle and not s.ready) or s.afk
+	if rlog != null and idle and int(s.get("fill_no", -1)) != day_no():      # 행동은 했지만 못 끝낸 사람의 빈 편성 채우기는 적지 않는다 —— 봇이 통째로 대신한 것만
+		s["fill_no"] = day_no()      # 12/6 한 페이즈에 한 줄 —— 끊긴 자리는 아침 끝 · 저녁 준비 끝에 두 번 채운다
 		rlog.event(_idx(s), r, "bot_fill", {"disconnected": s.peer < 0})
 	r.bot_prepare(idle)
 
@@ -993,7 +1018,7 @@ func _begin_evening() -> void:
 		if b.human:
 			b.foe = _foe_for(b, a)
 	if stage_len(mode, "evening_prep", day) <= 0.0:      # 11/13 사용자: 대전 준비 단계는 필요 없는 시간 —— 길이 0 인 모드는 건너뛰고 바로 대전 (편성은 아침 것 그대로)
-		_end_prep()
+		_end_prep(false)      # 12/6 방금 아침 끝에 채웠다 —— 또 채우면 끊긴 사람의 bot_fill 이 두 줄 찍혔다 (기록 JUS6)
 		return
 	_stage("evening_prep")
 
@@ -1071,9 +1096,9 @@ func _foe_info(s: Dictionary) -> Dictionary:
 	return d
 
 
-func _end_prep() -> void:
+func _end_prep(fill := true) -> void:
 	for s in humans():
-		if not s.dead:
+		if fill and not s.dead:
 			_fill(s, false)      # 저녁 준비는 아침에 편성이 끝나 있다 —— 끊긴 사람만 봇이 전부, 나머지는 빈 편성만
 	_pvps()
 	_stage("evening")
@@ -1296,6 +1321,7 @@ func _advance() -> void:
 				s.bot.pv += growth
 			Run.bot_grow(s.bot, int(rng.seed), day * 3 + phase)      # 11/12 PV 가 오른 만큼 군세도 (필요한 칸만) 자란다
 		s.battles = []
+	_off_out()
 	_reap()      # 11/12 지난 저녁 대전으로 민심이 바닥난 사람 · 봇 —— 대전을 다 본 뒤라 결과가 새지 않는다
 	if _game_done():
 		_news_stage = ""
@@ -1363,6 +1389,23 @@ func _pvp_bots(a: Dictionary, b: Dictionary) -> void:
 	_bot_hit(l, Run.hp_dmg_f(Run.hp_base(day) * hp_mul * Run.HP_PVP_MUL_ONLINE, float(d.foe_left), false))
 
 
+## 12/6 끊긴 채 하루(OFF_OUT_PHASES 페이즈)가 지난 사람은 탈락 —— Run.over(패배)를 세워 _reap 이 멸망 · 순위를 정한다.
+## 끊긴 동안은 봇이 진짜 덱으로 대신 두지만(그림자 · 대전 상대로 남는다), 자리에 없는 사람이 대행만으로 1위(천하 통일)를 가져가지 않게 (기록 JUS6: 5일차에 끊긴 사람이 1위).
+## 다시 들어오면(reattach) 셈이 처음부터. 점검 모드의 '멸망 없음'(_mortal)을 따른다
+func _off_out() -> void:
+	if not _mortal():
+		return
+	for s in humans():
+		if s.dead or s.peer >= 0 or not s.has("off_at") or s.run == null or s.run.over != null:
+			continue
+		if day_no() - int(s.off_at) >= OFF_OUT_PHASES:
+			s.run.over = {"win": false, "msg": "접속이 끊긴 채 하루가 지나 탈락했다", "off": true}
+
+
+static func _off(o: Dictionary) -> bool:
+	return o.human and o.run != null and o.run.over != null and bool(o.run.over.get("off", false))
+
+
 ## 민심이 바닥난 자리를 멸망시킨다 —— 사람은 Run.over(패배)가 섰을 때, 봇은 민심 0. 같이 무너진 자리는 같은 순위(남은 수 + 1).
 ## 남은 세력이 한꺼번에 모두 무너지면 전투 직전 민심(hp0)이 가장 높던 하나(같으면 승수 · 앞자리)를 민심 1 로 남긴다 —— 최후 1인이 늘 있게
 func _reap() -> void:
@@ -1378,16 +1421,17 @@ func _reap() -> void:
 	if fall.size() == alive.size():
 		var keep: Dictionary = fall[0]
 		for o in fall:
-			var k := [int(o.get("hp0", 0)), _wins_of(o), -_idx(o)]
-			var kk := [int(keep.get("hp0", 0)), _wins_of(keep), -_idx(keep)]
+			var k := [int(not _off(o)), int(o.get("hp0", 0)), _wins_of(o), -_idx(o)]      # 12/6 끊겨 탈락한 사람은 남기지 않는다
+			var kk := [int(not _off(keep)), int(keep.get("hp0", 0)), _wins_of(keep), -_idx(keep)]
 			if k > kk:
 				keep = o
-		fall.erase(keep)
-		if keep.human:
-			keep.run.over = null
-			keep.run.hp = 1
-		else:
-			keep.bot.hp = 1
+		if not _off(keep):      # 남은 것이 모두 끊겨 탈락한 사람뿐이면 아무도 되살리지 않는다 —— 같이 무너지고 판은 1위 없이 끝난다
+			fall.erase(keep)
+			if keep.human:
+				keep.run.over = null
+				keep.run.hp = 1
+			else:
+				keep.bot.hp = 1
 	var rank := alive.size() - fall.size() + 1
 	for o in fall:
 		o.dead = true
