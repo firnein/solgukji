@@ -78,6 +78,8 @@ func snap(r: Run, with_held := true) -> Dictionary:
 			add_card.call(str(k), int(r.held.inv[k]))
 		for t in r.held.get("tickets", {}):
 			o["k" + str(t)] = int(o.get("k" + str(t), 0)) + int(r.held.tickets[t])
+		for it in r.held.get("bag", {}):      # 12/6 토벌 전리품 장비도 held.bag 에 쌓였다가 아침에 들어온다 (11/19) —— 저녁 끝 값에 넣어야 기대값(grant_held 뒤)과 맞는다
+			o.item += int(r.held.bag[it])
 	return o
 
 
@@ -144,6 +146,7 @@ func _game(seed_: int, n_seats: int) -> void:
 	var cur_phase := -1
 	var battles := {}      # 사람 번호 -> 이번 페이즈 전투 목록
 	var last_end := {}      # 사람 번호 -> 지난 페이즈 저녁 끝 값
+	var day_tk := {}      # 12/6 사람 번호 -> 하루 끝(tk_day_end)에 안 고른 연구 · 군략을 자동으로 받아 생긴 선택권 수 (「인재 등용」 등 —— held 를 거치지 않는 정당한 보상)
 	while r.stage != "over" and guard < 400:
 		guard += 1
 		var st := r.stage
@@ -167,7 +170,16 @@ func _game(seed_: int, n_seats: int) -> void:
 					var gap := _diff(last_end[i], sn)
 					_acc(cur_day + 1, "morn", gap)
 					_acc(cur_day + 1, "morn", {"n": 1})
+					var tk_gap := 0
 					for k in gap:
+						if str(k).begins_with("k"):
+							tk_gap += int(gap[k])
+					var tk_ok: bool = tk_gap == int(day_tk.get(i, 0)) and tk_gap != 0
+					if tk_gap != int(day_tk.get(i, 0)):
+						_fail("%d일차 p%d %s: 지난 저녁 끝 → 아침 시작에 선택권이 %d 달라졌다 (하루 끝 연구 · 군략 몫 %d)" % [cur_day + 1, cur_phase, s.name, tk_gap, int(day_tk.get(i, 0))])
+					for k in gap:
+						if tk_ok and str(k).begins_with("k"):
+							continue
 						if k != "item" and int(gap[k]) != 0:
 							_fail("%d일차 p%d %s: 지난 저녁 끝 → 아침 시작에 %s 가 %d 달라졌다 (advance 가 새거나 더했다)" % [cur_day + 1, cur_phase, s.name, k, gap[k]])
 				if not s.run.held.is_empty() and not (s.run.held.get("inv", {}).is_empty() and s.run.held.get("tickets", {}).is_empty()):
@@ -190,6 +202,7 @@ func _game(seed_: int, n_seats: int) -> void:
 			_settle(r, nh, s0, battles, cur_day, cur_phase)
 			for i in nh:
 				last_end[i] = snap(r.seats[i].run)
+				day_tk[i] = _day_end_tickets(r.seats[i].run) if pre_phase == 2 else 0
 		r.tick()
 		# 전투는 단계가 끝날 때 계산되어 battles 에 들어온다
 		for i in nh:
@@ -198,6 +211,21 @@ func _game(seed_: int, n_seats: int) -> void:
 					battles[i].append(b)
 	if r.stage != "over":
 		_fail("판이 끝나지 않았다 (씨앗 %d, %s %d일차)" % [seed_, r.stage, r.day + 1])
+
+
+## 12/6 하루 끝(advance → tk_day_end)에 안 고른 연구 · 군략 3택1 의 첫 장을 자동으로 받는다 —— 그 카드의 선택권(fx ticket) 몫
+func _day_end_tickets(run: Run) -> int:
+	var ids := []
+	if run.tac_on and not run.tk_offer.is_empty() and str(Run.Tac.card(str(run.tk_offer[0])).get("kind", "")) == "econ":
+		ids.append(str(run.tk_offer[0]))
+	if not run.rs_offer.is_empty():
+		ids.append(str(run.rs_offer[0]))
+	var n := 0
+	for id in ids:
+		for part in Run.Tac.card(id).get("fx", []):
+			if str(part.get("k", "")) == "ticket":
+				n += int(part.get("v", 0))
+	return n
 
 
 ## 한 페이즈 정산 —— 아침 시작 값에서 지금(저녁 끝, held 포함)까지 늘어난 양과 기대값
