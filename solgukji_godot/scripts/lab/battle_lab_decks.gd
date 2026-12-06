@@ -243,7 +243,7 @@ static func load_recent(folder: String, limit := 60) -> Array:
 				rec["room"] = room
 				rec["kind"] = str(event.get("kind"))
 				rec["ts"] = float(event.get("ts", 0.0))
-				rec["human"] = side == "me" or bool(event.get("foe_human", false))
+				rec["human"] = side == "me" or bool(event.get("foe_human", false)) or bool(event.get("ghost", false))      # 그림자는 사람이 짠 덱의 복사본 (12/06 부터 foe_human false)
 				rec["ver"] = str(event.get("ver", file_ver))
 				rec["who"] = player if side == "me" else (str(event.get("foe_name", "")) if rec.human else "봇")
 				found.append(rec)

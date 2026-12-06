@@ -8,7 +8,7 @@ extends RefCounted
 ##   stage         단계가 바뀜 (morning · noon · evening_prep · evening · over) —— 줄마다 "stage" 칸이 따라온다
 ##   ready         '준비 완료' —— sec = 단계가 시작하고 몇 초 만에
 ##   bot_fill      응답이 없어(단계 내내 행동이 없거나 접속이 끊겨) 봇이 그 단계를 통째로 대신함 (disconnected)
-##   battle_start / battle_end   토벌 · 대전 · 토너먼트 —— PlayLog 와 같은 칸 + foe_name · foe_human(사람과 붙었나) · auto(접속이 끊겨 봇이 대신 편성한 판) · ghost/ghost_of(그림자 대전 11/11 —— 멸망한 자리 대신 산 사람의 편성 복사본과 붙은 판, foe_human 은 true)
+##   battle_start / battle_end   토벌 · 대전 · 토너먼트 —— PlayLog 와 같은 칸 + foe_name · foe_human(사람과 붙었나) · auto(접속이 끊겨 봇이 대신 편성한 판) · ghost/ghost_of(그림자 대전 11/11 —— 멸망한 자리 대신 산 사람의 편성 복사본과 붙은 판, foe_human 은 false —— 12/06 전엔 true 로 잘못 적혔다)
 ##   (stage 칸은 계산한 때의 단계 —— 토벌은 morning 끝, 대전은 evening_prep 끝에 서버가 계산한다)
 ##   reward        토벌 · 대전 뒤 경고 · 민심 · 전적
 ##   phase_end     하루(페이즈) 끝 스냅샷 —— PlayLog 와 같은 칸 (page_sec 만 없다). sec = 아침부터 몇 초
@@ -177,8 +177,9 @@ func act(i: int, run, m: String, a: Array, r, auto := false) -> void:
 func battle(i: int, run, bt: Dictionary, res: Dictionary, foe_name: String, foe_human: bool, auto := false, foe_rec := true, extra := {}) -> void:
 	if not files.has(i):
 		return
-	var hide := foe_human and not foe_rec
-	var x := {"foe_name": HIDDEN if hide else foe_name, "foe_human": foe_human}
+	var ghost := bool(extra.get("ghost", false))      # 12/06 그림자 —— 상대는 사람이 아니지만(foe_human false) 편성은 원본 사람의 것이라 원본 동의(foe_rec)로 가린다
+	var hide := (foe_human or ghost) and not foe_rec
+	var x := {"foe_name": HIDDEN if hide else foe_name, "foe_human": foe_human and not ghost}
 	if hide:
 		x["foe_hidden"] = true
 	if auto:

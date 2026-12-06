@@ -25,6 +25,7 @@ class FakeSrv:
 
 
 func _ready() -> void:
+	Run.tac_on = true      # 12/06 군략이 꺼지면(11/27 기본) 대전 준비가 없어 _begin_evening 이 바로 대전까지 가고 pairs 가 비어 버린다 —— 짝을 보려고 준비 단계를 남긴다
 	_clear_logs()
 	var n_ok := 0
 	var seed_ := 100
@@ -206,7 +207,7 @@ func _check_log(seed_: int, ci: int, xi: int, cname: String, xname: String, shad
 				if d.get("ghost", false):
 					if is_c:
 						found += 1
-						if d.get("ghost_of", "") != xname or d.get("foe_name", "") != shadow_name or d.get("foe_human", false) != true:
+						if d.get("ghost_of", "") != xname or d.get("foe_name", "") != shadow_name or d.get("foe_human", true) != false:      # 12/06 그림자는 사람 상대가 아니다
 							_fail("[씨앗 %d] 기록 ghost 칸 이상 %s" % [seed_, ln.substr(0, 200)])
 					if is_x:
 						x_ghost += 1

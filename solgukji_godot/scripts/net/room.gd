@@ -1011,7 +1011,7 @@ func _plan_pairs() -> Array:
 			alive_h.append(i)
 	var ev_no := day * 3 + phase
 	if dead.is_empty():
-		return rr_plan(rr_order, ev_no % (max_seats - 1), [], alive_h, ev_no / (max_seats - 1))
+		return rr_plan(rr_order, rr_rd(ev_no, max_seats - 1), [], alive_h, ev_no / (max_seats - 1))
 	var order := rr_order.filter(func(i): return not seats[int(i)].dead)
 	var bye := []
 	if order.size() % 2 == 1:
@@ -1021,7 +1021,16 @@ func _plan_pairs() -> Array:
 	if order.size() < 2:
 		return []
 	var m := order.size() - 1
-	return rr_plan(order, ev_no % m, bye, alive_h, ev_no / m)
+	return rr_plan(order, rr_rd(ev_no, m), bye, alive_h, ev_no / m)
+
+
+## 저녁 순번 ev_no 의 라운드 (한 바퀴 m 라운드). 12/06: 예전엔 ev_no % m —— 4석(m = 3)이면 하루 세 페이즈와 바퀴 길이가 같아
+## 날마다 같은 페이즈에 같은 상대가 나왔다 (1.2x 사람 둘이 매일 첫 단계에 서로). 바퀴마다 한 칸씩 밀어(+ 바퀴 번호) 한 바퀴 안에 모든 라운드가
+## 한 번씩인 건 그대로 두고, 같은 상대를 만나는 페이즈 자리가 날마다 돈다. 난수 없음
+static func rr_rd(ev_no: int, m: int) -> int:
+	if m <= 0:
+		return 0
+	return (ev_no + ev_no / m) % m
 
 
 ## 짝에 적힌 번호의 자리 —— 음수는 멸망한 자리를 대신하는 떠돌이 군세 (세기 = 방 평균 PV, 전적은 이어진다)
@@ -1165,7 +1174,7 @@ func _pvp_shadow(c: Dictionary, xs: Dictionary, sh: Dictionary) -> void:
 	c.battles.append({"title": bt.title, "res": res, "kind": "pvp", "params": _params(bt, false)})
 	_shadow_news.append({"c": c, "x": xs, "win": bool(res.win), "draw": bool(res.draw)})
 	if rlog != null:
-		rlog.battle(_idx(c), rc, bt, res, sh.name, true, c.peer < 0, bool(xs.get("rec", false)), {"ghost": true, "ghost_of": xs.name})
+		rlog.battle(_idx(c), rc, bt, res, sh.name, false, c.peer < 0, bool(xs.get("rec", false)), {"ghost": true, "ghost_of": xs.name})      # 12/06 그림자는 사람이 아니다 (foe_human false · 원본 동의에 따른 가림은 room_log 가 ghost 로 판단)
 		rlog.reward(_idx(c), rc)
 
 
