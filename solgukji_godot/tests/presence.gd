@@ -27,7 +27,7 @@ func _ready() -> void:
 	# ① 상태 —— 처음은 대기, 명령 뒤 🔨, 준비 완료 뒤 ✔. 바뀔 때 act_st 가 모두에게
 	if str(r.info(0).seats[1].get("st", "")) != "idle":
 		fails.append("처음 상태 %s (기대 idle)" % str(r.info(0).seats[1].get("st")))
-	if r.info(0).seats[4].has("st"):
+	if r.info(0).seats[3].has("st"):      # 12/6 4석 방 —— 봇은 3번 자리
 		fails.append("봇 줄에 st")
 	srv.out.clear()
 	r._status_sync()
