@@ -36,6 +36,13 @@ func _ready() -> void:
 	a.ran = RtBattle.CHARGE_RUN + 1
 	assert(strike(battle).get("painted_charge") == "hit")
 	assert(a.ran == 0.0 and strike(battle).get("painted_charge", "") == "")
+	# 12/6 창벽은 11/28 맞붙음 상성과 함께 꺼졌다 (Battle.ENGAGE_ON=false) —— 꺼진 채로는 창병 정면도 돌격이 들어가고,
+	# 창벽 규칙 자체는 engage_on 을 잠시 켜서 따로 확인한다.
+	var open_front := setup_battle("창병")
+	open_front.units[0].ran = RtBattle.CHARGE_RUN + 1
+	assert(Battle.engage_on or strike(open_front).get("painted_charge") == "hit", "Spear wall is off with ENGAGE_ON")
+	var engage_was: bool = Battle.engage_on
+	Battle.engage_on = true
 	var blocked := setup_battle("창병")
 	blocked.units[0].ran = RtBattle.CHARGE_RUN + 1
 	assert(strike(blocked).get("painted_charge") == "brace")
@@ -43,6 +50,7 @@ func _ready() -> void:
 	blocked.units[1].fwd = Vector2.UP
 	blocked.units[0].ran = RtBattle.CHARGE_RUN + 1
 	assert(strike(blocked).get("painted_charge") == "hit", "Spear wall only blocks its front")
+	Battle.engage_on = engage_was
 	for condition in ["flood", "far", "counter", "ultimate", "short_run"]:
 		battle = setup_battle("궁병")
 		a = battle.units[0]
