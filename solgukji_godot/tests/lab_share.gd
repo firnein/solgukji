@@ -71,6 +71,8 @@ func _ready() -> void:
 	_ok(is_equal_approx(RtBattle.int_mul, 1.5) and is_equal_approx(lab._knob_box.int_mul.value, 1.5) and lab.side.A.morale_box.value == 77, "엔진 수치 · 칸 맞춤")
 	_ok(not lab._share_load("솔국지실험:망가짐"), "실험실 망가진 글 거절")
 	# 6. 키트 강화 (11/28) —— 신화 줄 Q~P 를 찍으면 공유 글 · 전투 정책 kit · 결과표에 · 불멸/초월/기인 스위치는 실험실 안에서만
+	var low0 := Kit.up_low
+	Kit.up_low = false      # 12/4 UP_LOW_ON —— 실험실 스위치 길만 본다 (예전 「신화만」)
 	var myth := ""
 	var imm := ""
 	for k in DB.C:
@@ -107,9 +109,10 @@ func _ready() -> void:
 	_ok(kd.ok and kd.state.kit_all and kd.state.A.kit == {myth: ["q", "r"]} and kd.state.B.kit == {imm: ["p"]}, "공유 글에 강화 · 스위치")
 	var kwant: Dictionary = lab._state(int(lab.seed_box.value))
 	lab._set_kit_all(false)
-	_ok(lab.side.B.kit.is_empty() and not Kit.immortal, "스위치 끄면 불멸 강화 버림")
-	_ok(lab._share_load(kt) and lab._state(int(lab.seed_box.value)) == kwant and Kit.immortal, "강화 실은 글 불러오기")
+	_ok(lab.side.B.kit.is_empty() and not Kit.up_any, "스위치 끄면 불멸 강화 버림")
+	_ok(lab._share_load(kt) and lab._state(int(lab.seed_box.value)) == kwant and Kit.up_any, "강화 실은 글 불러오기")
 	lab._swap()
+	Kit.up_low = low0
 	_ok(lab.side.B.kit == {myth: ["q", "r"]}, "A ↔ B 는 강화도 바꾼다")
 	lab.queue_free()
 	await get_tree().process_frame

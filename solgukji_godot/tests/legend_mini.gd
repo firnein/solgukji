@@ -6,7 +6,7 @@ func _ready() -> void:
 	PlayLog.enabled = false
 	var definitions := JSON.stringify(DB.ULT)
 	var legends: Array = DB.by_tier(5).filter(func(k): return DB.is_mini_ult(k))
-	assert(legends.size() == 48)
+	assert(legends.size() == 47)      # 12/6 신화 명단 정리 뒤 47명
 	for k in legends:
 		var u = DB.ult_of(k)
 		assert(DB.has_ult(k) and u != null and u.mini and not u.eff.is_empty())

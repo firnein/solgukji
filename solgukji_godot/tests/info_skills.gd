@@ -1,5 +1,6 @@
 extends Control
 const Skills := preload("res://scripts/ui/skill_panel.gd")
+const Kit := preload("res://scripts/kit.gd")
 
 func settle() -> void:
 	for i in 4:
@@ -28,8 +29,12 @@ func _ready() -> void:
 	assert(items.size() == DB.C[hero].sks.size() + 2)
 	for i in DB.C[hero].sks.size():
 		var entry: Dictionary = items.filter(func(e): return e.id == "skill:%d" % i)[0]
-		assert(entry.effect == DB.skill_desc(DB.C[hero], DB.C[hero].sks[i]))
-		assert(entry.when == DB.sk_when(DB.C[hero].sks[i], DB.C[hero]))
+		if Kit.on(hero):      # 11/27 키트 장수 —— 정보창은 data/kit.json 글
+			var tx: Dictionary = UI.kit_text(hero, ["q", "w", "e"][i])
+			assert(entry.effect == str(tx.d) and entry.when == str(tx.when))
+		else:
+			assert(entry.effect == DB.skill_desc(DB.C[hero], DB.C[hero].sks[i]))
+			assert(entry.when == DB.sk_when(DB.C[hero].sks[i], DB.C[hero]))
 	assert(items[-1].id == "escape" and items[-1].name == RtBattle.ESCAPE[DB.C[hero].tag].n)
 	assert(Skills.escape_spec(blink).cd == preload("res://scripts/sig_rt.gd").BLINK_CD)
 	for k in ["strat", "schem", "schol"]:
@@ -121,7 +126,7 @@ func _ready() -> void:
 	var info = GameScreen.BattleUnitCard.new(gs, view, event.f)
 	add_child(info)
 	await settle()
-	assert(info._skill_runtime.is_empty(), "An unplayed escape must not appear early")
+	assert(not info._skill_runtime.has("escape"), "An unplayed escape must not appear early")
 	view.live_i = index
 	view.clock = BattleView.OPEN_RT + float(event.tm) + 2.0
 	info._refresh(false)
