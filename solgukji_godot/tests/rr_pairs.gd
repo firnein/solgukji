@@ -17,24 +17,25 @@ var fails := []
 
 
 func _ready() -> void:
+	# 12/06 군략이 꺼지면(11/27 기본) 대전 준비 단계가 없어 _begin_evening 이 바로 대전까지 가고 pairs 가 비어 버린다 —— 짝 · 단계 순서를 보려고 준비 단계를 남긴다 (짝 계산은 군략과 무관)
+	Run.tac_on = true
 	for n in Room.SEAT_OPTIONS:
 		_pure(n)
 	for n in Room.SEAT_OPTIONS:
 		_shadow_pure(n)
 	for n in Room.SEAT_OPTIONS:
 		_room_table(n)
-	_room_dead(8, 4)
-	_room_dead(6, 4)
-	_room_dead(4, 4)
-	_room_dead(8, 3)
-	_room_dead(4, 3)
+	for nd in [[8, 4], [6, 4], [4, 4], [8, 3], [4, 3]]:      # 12/06 11/27 부터 자리 수는 Room.SEAT_OPTIONS(4 만) —— 없는 자리 수는 4석 방이 돼 기대가 어긋나므로 건너뛴다
+		if int(nd[0]) in Room.SEAT_OPTIONS:
+			_room_dead(nd[0], nd[1])
 	_seats_rules()
 	# 한 판 전체는 느리다(방 하나 30~160초) —— 기본은 셋(4석 사람 3 · 6석 사람 3 · 8석 사람 2), 인자 --full 이면 사람으로 가득 찬 방 · 혼자인 방까지
 	var full_cfgs := [[4, 3], [6, 3], [8, 2]]
 	if "--full" in OS.get_cmdline_user_args():
 		full_cfgs = [[4, 3], [4, 4], [6, 3], [6, 6], [8, 2], [4, 1]]
 	for cfg in full_cfgs:
-		_full_room(cfg[0], cfg[1])
+		if int(cfg[0]) in Room.SEAT_OPTIONS:
+			_full_room(cfg[0], cfg[1])
 	print("FAIL: ", fails if not fails.is_empty() else "없음")
 	get_tree().quit(1 if not fails.is_empty() else 0)
 
@@ -267,6 +268,8 @@ func _room_table(n: int) -> void:
 	var r := _room(n, 4242, n)
 	var names: Array = r.seats.map(func(s): return s.name)
 	var cnt := {}      # 이름 -> {상대: 횟수}
+	var ph := {}       # 12/06 쌍 -> 만난 페이즈(0~2) 목록 —— 날마다 같은 페이즈 자리에 고정되면 안 된다 (1.2x 4석: 사람 둘이 매일 첫 단계에 서로)
+	var day_cnt := {}  # 일차 -> {쌍: 횟수} —— 한 바퀴가 3 저녁인 4석은 하루에 모든 상대를 한 번씩
 	var sig := []
 	for er in 20:
 		r.day = er / 3
@@ -276,6 +279,13 @@ func _room_table(n: int) -> void:
 		for p in r.pairs:
 			var a: Dictionary = r.seats[p[0]]
 			var b: Dictionary = r.seats[p[1]]
+			var pk := "%d-%d" % [mini(p[0], p[1]), maxi(p[0], p[1])]
+			if not ph.has(pk):
+				ph[pk] = []
+			ph[pk].append(r.phase)
+			if not day_cnt.has(r.day):
+				day_cnt[r.day] = {}
+			day_cnt[r.day][pk] = int(day_cnt[r.day].get(pk, 0)) + 1
 			if a.foe == null or b.foe == null or a.foe.name != b.name or b.foe.name != a.name:
 				_fail("[%d석] 저녁 준비 상대 정보가 짝과 다르다 (%d번째)" % [n, er])
 			for pr in [[a, b], [b, a]]:
@@ -305,6 +315,23 @@ func _room_table(n: int) -> void:
 		print("  %s   %s   → %s" % [nm, "    ".join(row), str(ks)])
 		if ks != want:
 			_fail("[%d석] %s 의 상대 분포가 %s 꼴이 아니다: %s" % [n, nm, str(want), str(ks)])
+	# 12/06 페이즈 자리 회전 —— 세 번 이상 만난 쌍은 둘 이상의 페이즈에서 만난다 · 4석은 같은 상대를 만나는 페이즈가 날마다 바뀌고 하루에 모든 상대를 한 번씩
+	var fixed := 0
+	for pk in ph:
+		var u := _uniq(ph[pk])
+		if ph[pk].size() >= 3 and u.size() < 2:
+			fixed += 1
+			_fail("[%d석] 쌍 %s 가 늘 같은 페이즈에서 만난다 %s" % [n, pk, str(ph[pk])])
+		if n == 4:
+			for k in range(1, ph[pk].size()):
+				if ph[pk][k] == ph[pk][k - 1]:
+					_fail("[4석] 쌍 %s 가 이틀 잇달아 같은 페이즈 %s" % [pk, str(ph[pk])])
+					break
+	if n == 4:
+		for dd in range(0, 6):
+			if day_cnt[dd].size() != 6 or day_cnt[dd].values().any(func(v): return v != 1):
+				_fail("[4석] %d일차에 모든 상대를 한 번씩 만나지 않는다 %s" % [dd, str(day_cnt[dd])])
+	print("페이즈 회전 [%d석]: 고정된 쌍 %d · 예 %s" % [n, fixed, str(ph[ph.keys()[0]])])
 	# 결정성 —— 같은 씨앗의 방은 같은 짝
 	var r2 := _room(n, 4242, n)
 	var sig2 := []
@@ -382,9 +409,10 @@ func _room_dead(n: int, hn: int) -> void:
 
 ## 자리 수 규칙 (11/11) —— 허용 값 · 없거나 이상하면 8 · 가득 차면 참가 거부 · 빈자리만 봇 · info.max
 func _seats_rules() -> void:
-	for kv in [[4, 4], [6, 6], [8, 8], [4.0, 4], [2, 8], [5, 8], [10, 8], [0, 8], [-4, 8], [null, 8], ["4", 8], [4.5, 8], [true, 8]]:
-		if Room.valid_seats(kv[0]) != kv[1]:
-			_fail("valid_seats(%s) = %d (기대 %d)" % [str(kv[0]), Room.valid_seats(kv[0]), kv[1]])
+	for v in [4, 6, 8, 4.0, 2, 5, 10, 0, -4, null, "4", 4.5, true]:      # 12/06 기대는 지금 규칙에서 —— SEAT_OPTIONS 안의 정수면 그대로, 아니면 Room.SEATS
+		var want: int = int(v) if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and int(v) == v and int(v) in Room.SEAT_OPTIONS else Room.SEATS
+		if Room.valid_seats(v) != want:
+			_fail("valid_seats(%s) = %d (기대 %d)" % [str(v), Room.valid_seats(v), want])
 	for n in Room.SEAT_OPTIONS:
 		var r := Room.new(FakeSrv.new(), "SEAT", "test", n)
 		if r.max_seats != n or r.info(-1).get("max") != n:
@@ -400,10 +428,10 @@ func _seats_rules() -> void:
 		if r.add_human(98, "시작뒤", "ty") != -1:
 			_fail("[%d석] 시작한 방에 참가가 됐다" % n)
 	var d := Room.new(FakeSrv.new(), "DEF", "test")
-	if d.max_seats != 8 or d.info(-1).max != 8:
-		_fail("기본 자리 수가 8 이 아니다")
+	if d.max_seats != Room.SEATS or d.info(-1).max != Room.SEATS:
+		_fail("기본 자리 수가 Room.SEATS(%d) 가 아니다" % Room.SEATS)
 	var bad := Room.new(FakeSrv.new(), "BAD", "test", 5)
-	if bad.max_seats != 8:
+	if bad.max_seats != Room.SEATS:
 		_fail("이상한 자리 수(5)가 8 로 가지 않았다")
 	print("자리 수 규칙: 허용 4 · 6 · 8, 이상하면 8, 가득 차면 참가 거부 · 시작한 방 거부 점검 끝")
 
