@@ -351,7 +351,11 @@ class Row extends Control:
 			_bar(Vector2(bx, 24), bw, r.taken / top_t, P.seal.lightened(0.05), Battle.num(r.taken))
 		var cx := size.x - CNT_W
 		var s := "%d · %d · %d" % [r.kills, r.sk, r.ult]
-		draw_string(DB.title_font(UI.FS_BODY), Vector2(cx, 17 if sub != "" else 25), s, HORIZONTAL_ALIGNMENT_RIGHT, CNT_W, UI.FS_BODY, P.paper if r.kills + r.sk + r.ult > 0 else P.text_dim)
+		var cf := DB.title_font(UI.FS_BODY)
+		if cf.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_BODY).x > CNT_W:      # 12/6 폴리싱: 두 자리 셈이 겹치면(17 · 40 · 3) 칸을 넘어 끝 숫자가 잘렸다 —— 띄어쓰기를 빼고 그래도 넘치면 글씨를 줄인다
+			s = "%d·%d·%d" % [r.kills, r.sk, r.ult]
+		var cfs := UI.fit_fs(cf, s, UI.FS_BODY, UI.FS_TINY, CNT_W)
+		draw_string(cf, Vector2(cx, 17 if sub != "" else 25), s, HORIZONTAL_ALIGNMENT_RIGHT, CNT_W, cfs, P.paper if r.kills + r.sk + r.ult > 0 else P.text_dim)
 		if sub != "":
 			draw_string(DB.font_body, Vector2(cx, 33), UI.ellipsize(DB.font_body, sub, UI.FS_TINY, CNT_W), HORIZONTAL_ALIGNMENT_RIGHT, CNT_W, UI.FS_TINY, Color(sub_col, a))
 		var labels := {"morale": "사기 패주", "troops": "병력 패주", "mixed": "사기·병력 패주", "annihilated": "병력 소진", "effect": "효과로 이탈"}

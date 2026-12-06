@@ -3743,7 +3743,7 @@ func picker(t: int) -> void:
 		return why[x].size() > why[y].size())
 	if not top_ks.is_empty():
 		var tcols := 5 if t <= 4 else 4
-		var ttw := floorf((full - gap * (tcols - 1)) / tcols)
+		var ttw := floorf((full - 16.0 - gap * (tcols - 1)) / tcols)      # 12/6 폴리싱: 아래 UI.panel(sec, 8) 안쪽 여백(좌우 8)을 빼지 않아 이 묶음이 시트를 410 으로 밀었다 (세로 화면 400 —— 오른쪽이 잘림)
 		var tth := ttw * (1.3 if t <= 4 else 1.42)
 		var sec := UI.vbox(UI.SP_XS)
 		sec.add_child(UI.eyebrow("목표의 재료" if top_ks.size() <= tcols else "목표의 재료 · %d장 중 %d" % [top_ks.size(), tcols]))

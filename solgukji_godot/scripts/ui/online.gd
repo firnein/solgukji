@@ -622,12 +622,19 @@ func _fill_rooms() -> void:
 	for r in rooms:
 		if not room.is_empty() and str(r.code) == str(room.get("code", "")):
 			continue      # 지금 있는 방은 목록에서 뺀다
-		var rb := UI.btn("%s  ·  %s 방장 · %d/%d명 · %s" % [r.code, r.host, r.n, int(r.get("max", Room.SEATS)), str(r.mode_n) + (" · 토벌 없음" if bool(r.get("noquest", false)) else "")], func():
+		# 12/6 폴리싱: 한 줄이라 모드 뒤의 「토벌 없음」이 늘 말줄임으로 잘렸다 —— 방 줄 · 규칙 줄 두 줄로
+		var opt := str(r.mode_n)
+		if bool(r.get("noquest", false)):
+			opt += " · 토벌 없음"
+		if r.has("hp"):      # 방 목록에 hp 를 싣는 서버만
+			opt += " · 민심 피해 ×%s" % str(float(r.hp)).trim_suffix(".0")
+		var rb := UI.btn("%s  ·  %s 방장 · %d/%d명\n%s" % [r.code, r.host, r.n, int(r.get("max", Room.SEATS)), opt], func():
 			_drop_room()
 			net.send({"t": "join", "code": r.code}))
 		rb.pressed.connect(func(): _hold_btn(rb))
 		rb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		rb.clip_text = true
+		rb.custom_minimum_size.y = maxf(rb.custom_minimum_size.y, UI.BH_L)
 		_rooms_box.add_child(rb)
 	_rooms_box.visible = _rooms_box.get_child_count() > 0
 
@@ -704,7 +711,7 @@ func _fill_seat_pick(box: Control) -> void:
 		_pick_hp = float(k)
 		_fill_seat_pick(box))
 	# 12/3 사용자: "온라인대전에서 토벌 없는 옵션" —— 켜면 점심(토벌) 단계가 없다. 토벌 보상은 토벌이 끝나던 때 이긴 것과 같게 받는다
-	_room_option(box, "토벌 없음", "토벌 단계를 건너뜁니다. 보상은 토벌에서 이긴 것과 같게 받습니다.", [["0", "끄기"], ["1", "켜기"]], "1" if _pick_noquest else "0", func(k: String):
+	_room_option(box, "토벌 없음", "토벌 단계를 건너뜁니다. 보상은 토벌에서 이긴 것과 같게 받습니다.", toggle, "1" if _pick_noquest else "0", func(k: String):
 		_pick_noquest = k == "1"
 		_fill_seat_pick(box))
 
@@ -1545,10 +1552,24 @@ func _show_lobby() -> void:
 	var t := UI.lbl("방 %s" % room.code, UI.FS_DISPLAY, DB.PAL.gold, true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var s := UI.lbl("총 %d명 · %s (4일차~ 절반)%s · 친구에게 서버 주소와 이 코드를 알려 주세요" % [room_max(), room.mode_n, rules_text()], UI.FS_BODY, DB.PAL.text_dim)
+	# 12/6 폴리싱: 규칙 · 안내가 한 덩어리로 세 줄을 넘겨 읽기 어려웠다 —— 모드 줄 · 규칙 줄 · 안내 줄로 나눈다.
+	# 「(4일차~ 절반)」은 실제와 달랐다 (75 → 45초) —— 실제 값(Room.MODES.morning2)을 적는다
+	var md: Dictionary = Room.MODES.get(str(room.get("mode", "")), {})
+	var late := " (4일차부터 %d초)" % int(md.morning2) if md.has("morning2") and float(md.morning2) != float(md.get("morning", 0.0)) else ""
+	var s := UI.lbl("총 %d명 · %s%s" % [room_max(), room.mode_n, late], UI.FS_BODY, DB.PAL.text_dim)
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UI.wrap_text(s)
 	v.add_child(s)
+	var rt := rules_text().trim_prefix(" · ")
+	if rt != "":
+		var rl := UI.lbl(rt, UI.FS_BODY, DB.PAL.bamboo)
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UI.wrap_text(rl)
+		v.add_child(rl)
+	var hl := UI.lbl("친구에게 서버 주소와 이 코드를 알려 주세요", UI.FS_CAP, DB.PAL.text_dim)
+	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.wrap_text(hl)
+	v.add_child(hl)
 	var sv := UI.vbox(UI.SP_XS)
 	for i in room.seats.size():
 		var st: Dictionary = room.seats[i]
@@ -1763,6 +1784,7 @@ func _foe_panel() -> Control:
 		v.add_child(th)
 	var key := []
 	var guess := false
+	var botk := false
 	if f.get("key") is Array:
 		for k in f.key:      # 믿지 않는다 —— 모르는 id · 기초불신이 아닌 카드 · 중복은 거른다 (peer_rows 와 같다)
 			var ks := str(k)
@@ -1772,14 +1794,15 @@ func _foe_panel() -> Control:
 		for b in gs.run.bots:
 			if str(b.name) == str(f.name):
 				key = GameScreen.bot_key(gs.run, b)
-				guess = true
+				botk = true
+				guess = (b.get("army", []) as Array).size() != 9     # 12/6 폴리싱: 군세를 주는 서버(11/12~)는 실제 군세 —— 「예시」 꼬리표는 옛 서버만
 				break
 	key.sort_custom(func(a, b):
 		var ra := Room.key_rank(a)
 		var rb := Room.key_rank(b)
 		return ra > rb if ra != rb else a < b)
 	if not key.is_empty():
-		v.add_child(UI.lbl("핵심 장수%s" % (" (봇 군세는 전투마다 새로 뽑는다 —— 예)" if guess else ""), UI.FS_CAP, DB.PAL.text_dim))
+		v.add_child(UI.lbl("핵심 장수%s" % (" (예시 —— 옛 서버는 봇 군세를 보내지 않는다)" if guess else ""), UI.FS_CAP, DB.PAL.text_dim))
 		var fl := HFlowContainer.new()
 		fl.add_theme_constant_override("h_separation", 4)
 		fl.add_theme_constant_override("v_separation", 4)
@@ -1795,10 +1818,10 @@ func _foe_panel() -> Control:
 		var fk := gs.kit_foe_lines(key, fkit, true)      # 강화한 칸마다 강화 이름 · 효과 —— 이것을 보고 내 강화를 고른다
 		if fk != null:
 			v.add_child(fk)
-	elif f.get("key") is Array or guess:
+	elif f.get("key") is Array or botk:
 		v.add_child(UI.lbl("핵심 장수 아직 없음", UI.FS_CAP, DB.PAL.text_dim))
 	if str(room.get("stage", "")) == "evening_prep":
-		v.add_child(UI.hint("편성 탭에서 진형 · 작전을 고칠 수 있다. 상대의 편성은 보이지 않는다."))
+		v.add_child(UI.hint("상대의 편성은 보이지 않는다."))      # 12/6 폴리싱: 「편성 탭에서 진형 · 작전을 고칠 수 있다」는 11/16 뒤로 틀린 말 (대전 준비는 군략만 —— 위 단계 안내와 어긋났다)
 	return UI.sect("오늘 저녁 상대", UI.panel(v))
 
 
