@@ -1493,8 +1493,8 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 	stats.water_amp += loss * (1.0 - 1.0 / wm)
 	_stat(d, loss)
 	a.over += maxf(0.0, loss - maxf(0.0, d.troops))      # 11/19 남은 병력을 넘친 몫 (기록만 —— 결과창은 dmg − over 를 실제 피해로)
-	if shf > 0.0:
-		a.blk += loss * shf / maxf(0.25, 1.0 - shf)      # 11/22 막힌 몫 (기록만 —— 플레이 기록 battle_end.units[].blk)
+	var blocked := loss * shf / maxf(0.25, 1.0 - shf)
+	a.blk += blocked      # 11/22 막힌 몫 (기록만 —— 플레이 기록 battle_end.units[].blk)
 	d.troops -= loss
 	a.dmg += loss + shared
 	d.last_hit = a
@@ -1505,6 +1505,9 @@ func phys_hit(a: Unit, d: Unit, mult: float, no_counter := false, pierce := 0.0)
 		L("sk", "%s의 기습 —— 은신에서 뛰쳐나와 일격 (피해 +%d%%)" % [nm(a), roundi(AMBUSH_X * 100)], {"fx": "skill", "a": a.key, "name": "기습", "kind": dmg_kind(a)})
 	_paeup_kin(d)
 	var hx := {"fx": _hit_kind, "a": a.key, "f": d.key, "n": loss, "crit": crit, "fire": fm > 1.0, "water": wm > 1.0}
+	if blocked > 0.0:
+		hx["guard_kind"] = dmg_kind(a)
+		hx["guard_blocked"] = blocked
 	if not assists.is_empty():
 		hx["assists"] = assists
 	if mu < 1.0:
@@ -3562,7 +3565,7 @@ func _result(winner: String, turn: int) -> Dictionary:
 	var mvp = null
 	if not mine.is_empty():
 		mvp = {"name": mine[0].c.name, "id": mine[0].c.id, "kills": mine[0].kills, "dmg": roundi(mine[0].dmg)}
-	return {"win": winner == "A", "draw": winner == "draw", "ev": ev, "roster": roster, "title": _meta.title,
+	return {"win": winner == "A", "draw": winner == "draw", "ev": ev, "roster": roster, "title": _meta.title, "guard_stats": true,
 		"foe": _meta.foe, "aForm": _meta.aForm, "bForm": _meta.bForm, "aSyn": _meta.aSyn, "bSyn": _meta.bSyn, "mvp": mvp,
 		"left": live_count("A"), "eLeft": live_count("B"), "beheaded": _boss_fell, "turns": turn, "applied": applied, "rejected": rejected, "policy": policy.duplicate(), "stats": stats, "chains": chains,
 		"paeup": _paeup_log.map(func(p): return {"camp": p.camp, "id": p.id, "n": p.n, "on": p.on, "have": p.have, "need": p.need, "used": int(_paeup_used.get(p.fx + ":" + p.camp, 0))})}

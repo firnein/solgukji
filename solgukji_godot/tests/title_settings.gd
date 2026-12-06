@@ -31,10 +31,20 @@ func _ready() -> void:
 	cf.load("user://settings.cfg")
 	print("품질 %d → %d (원하는 값 %d) · 저장 파일 %s" % [q0, Settings.quality, want, cf.encode_to_text().replace("\n", " ")])
 	await _shot(out + "/3_changed.png")
+	gs._sheet_scroll.scroll_vertical = int(gs._sheet_scroll.get_v_scroll_bar().max_value)
+	await get_tree().process_frame
+	var old_scroll := gs._sheet_scroll.scroll_vertical
+	var old_zoom := Settings.zoom_cam
+	var zoom := _find(gs._sheet_body, "고정" if old_zoom else "전투 따라가기")
+	zoom.pressed.emit()
+	await get_tree().create_timer(0.5).timeout
+	var scroll_ok := old_scroll > 0 and gs._sheet_scroll.scroll_vertical == old_scroll and Settings.zoom_cam != old_zoom
+	print("SETTINGS_SCROLL|%s|%d→%d" % ["PASS" if scroll_ok else "FAIL", old_scroll, gs._sheet_scroll.scroll_vertical])
+	Settings.zoom_cam = old_zoom
 	Settings.quality = q0
 	Settings.apply()
 	Settings.save_cfg()
-	get_tree().quit()
+	get_tree().quit(0 if scroll_ok else 1)
 
 
 func _find(n: Node, text: String) -> Button:

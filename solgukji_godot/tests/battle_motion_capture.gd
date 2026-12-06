@@ -99,12 +99,23 @@ func _ready() -> void:
 	var folder := "res://../build/battle_motion_" + str(args.get("tag", "after"))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	var metrics := {"replay_hash": original_hash, "recorded_burn_spreads": spreads.size(), "max_recoil": 0.0, "max_visible_vacancies": 0, "max_fire_paths": 0, "max_figures_and_standards": 0}
+	if args.has("guard"):
+		metrics["guard_effect_frames"] = {}
+		metrics["guard_events"] = {}
+		for event in result.ev:
+			var kind := str(event.get("guard_kind", event.get("st", "")))
+			if event.has("guard_kind") or kind in ["shred_phys", "shred_int"] and event.get("fx") == "debuff":
+				metrics.guard_events[kind] = int(metrics.guard_events.get(kind, 0)) + 1
 	for i in count:
 		while view.clock < start + i * interval and not view.finished:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(folder + "/%04d.png" % i)
 		var painter = view.type2.painting
+		if args.has("guard"):
+			for effect in painter._guard_effects.values():
+				var kind := str(effect.kind)
+				metrics.guard_effect_frames[kind] = int(metrics.guard_effect_frames.get(kind, 0)) + 1
 		metrics.max_fire_paths = maxi(metrics.max_fire_paths, painter.fire_paths.size())
 		metrics.max_figures_and_standards = maxi(metrics.max_figures_and_standards, painter.figure_count)
 		var vacancies := 0

@@ -2992,7 +2992,7 @@ func _damage_number(i: int, e: Dictionary, f: String) -> void:
 			var fq: Squad = field.squads.get(f)
 			if gq.ult == null and fq != null and fq.max > 0 and n >= fq.max * 0.1:      # 12/2 한 방에 병력 10% 이상 —— 짧게 멈칫
 				impact(0.06, 0.5)
-			hud.damage(f, n, k, e.get("crit", false) and big, Settings.dmg_numbers == 2, gq.ult != null)     # 불타는(화공) · 잠긴(수공) 적을 더 세게 친 타격 · 11/25 고유기 타격은 늘 숫자
+			hud.damage(f, n, k, e.get("crit", false) and big, Settings.dmg_numbers == 2, gq.ult != null, str(e.get("guard_kind", "")))
 		"heal":
 			hud.damage(f, n, "heal", false)
 		"tick":
@@ -3514,9 +3514,14 @@ class Hud extends Control:
 			for nn: Dictionary in ult_notices[camp]:
 				placed.append(nn.rect)
 		placed.append_array(_threat_rects)
-		if ann != null and ann.has("w") and cut == null:      # 가운데 알림 글(선봉 격돌! …)도 피해 간다 —— _draw_all 이 그린 자리와 같은 셈
-			var afs := float(ann.fs)
-			placed.append(Rect2((size.x - float(ann.w)) * 0.5 - 12.0, 84.0 + 46.0 * _charge_rows + 32.0 * _join_rows - afs - 1.0, float(ann.w) + 24.0, afs + 10.0))
+		# Damage numbers have already been drawn. Keep the opaque skill plates off them.
+		var numbers: Array[Rect2] = []
+		for f: Dictionary in floats:
+			if f.get("num", false) and f.has("rect"):
+				numbers.append((f.rect as Rect2).grow(3.0))
+		placed.append_array(numbers)
+		if _announcement_rect.has_area():
+			placed.append(_announcement_rect)
 		var pad := Vector2(1.0, 1.0)
 		for n: Dictionary in visible_tags:
 			var a := _kit_anchor(n, painting, xf)
@@ -3549,6 +3554,11 @@ class Hud extends Control:
 			var want := pos.y - a.y      # 밀릴 때 튀지 않게 —— 가로는 장수를 그대로 따라가고 세로만 부드럽게
 			n.dy = want if is_nan(float(n.dy)) else lerpf(float(n.dy), want, 0.45)
 			n.rect = Rect2(Vector2(pos.x, a.y + float(n.dy)), sz)
+			for number in numbers:
+				if number.intersects(n.rect):
+					n.dy = want
+					n.rect = n.want
+					break
 
 	## 세 번에 나눠 그린다 —— ① 받침 · 칸 바탕(둥근 면 그림) ② 테두리(둥근 테 그림) ③ 글자 · 꼬리 · ◆.
 	## 같은 그림끼리 이어 그리면 렌더러가 한 번에 그린다 (딱지마다 그림을 번갈아 쓰면 딱지 수 × 여덟 번으로 쪼개진다). 둥근 상자(StyleBoxFlat) · 다각형은 쓰지 않는다
@@ -4589,7 +4599,7 @@ class Hud extends Control:
 	## 피해 숫자 —— 적이 입은 피해는 흰색, 아군이 입은 피해는 붉은색, 책략은 보랏빛, 회복은 초록.
 	## 치명타는 금빛으로 크게 찍혔다가 자리를 잡고 "치명타!" 가 붙는다.
 	## 11/25 ult = 고유기 타격 —— 삽화의 모으기 문턱(12%) · 1.5초 막기를 건너뛰고 늘 띄운다 (사용자: 고유기를 맞았는데 숫자가 안 나오는 경우)
-	func damage(key: String, amount: float, kind: String, crit: bool, every := false, ult := false) -> void:
+	func damage(key: String, amount: float, kind: String, crit: bool, every := false, ult := false, guard_kind := "") -> void:
 		if Type2View.painting_on() and amount <= 0.0:
 			return
 		var sq: Squad = view.field.squads.get(key)
@@ -4601,7 +4611,7 @@ class Hud extends Control:
 			# 11/19 사용자: 창병은 붙어 싸우는데 숫자가 하나도 안 뜬다 —— 한 대가 병력의 12% 아래면 버리던 것을 모아 두었다가 12% 가 차면 띄운다
 			# (창병 한 대 평균 2.5% · 기병 돌격 7~16% 라 돌격만 숫자가 떴다. tests/hit_size)
 			# 11/25 막는 글은 화면에 그려지는 것만 —— 삽화에서 그리지 않는 기여 알림(deck)이 숫자를 막아 고유기 숫자가 사라졌다 (신화 제갈량 고유기 26% 가 숫자 0개)
-			var pk: String = key + kind + "@p"
+			var pk: String = key + kind + ":" + guard_kind + "@p"
 			var acc: float = _small.get(pk, 0.0) + amount
 			if not ult and (acc < sq.max * 0.12 or floats.any(func(f): return f.key == key and not f.get("deck", false) and view.clock - f.t0 < 1.5)):
 				_small[pk] = acc
@@ -4644,7 +4654,7 @@ class Hud extends Control:
 				fs += 4
 		if not crit:
 			for f in floats:
-				if f.key == key and f.get("num", false) and not f.crit and f.kind == kind and view.clock - f.t0 < 0.9 and view.clock - f.get("born", f.t0) < 1.6:      # 11/6 계속 맞는 부대 위 숫자가 몇 초씩 안 사라지고 커지기만 했다
+				if f.key == key and f.get("num", false) and not f.crit and f.kind == kind and f.get("guard_kind", "") == guard_kind and view.clock - f.t0 < 0.9 and view.clock - f.get("born", f.t0) < 1.6:
 					f.amount += amount
 					f.text = ("+" if kind == "heal" else "-") + Battle.num(f.amount)
 					if f.get("minor", false) and f.amount >= sq.max * 0.02:      # 모여서 커지면 제 크기로
@@ -4655,7 +4665,7 @@ class Hud extends Control:
 					f.p = sq.pos
 					return
 			# 작은 타격(부대 병력의 SMALL_HIT 아래)은 바로 띄우지 않고 모았다가 넘치면 한 번에
-			var sk: String = key + kind
+			var sk: String = key + kind + ":" + guard_kind
 			var acc: float = _small.get(sk, 0.0) + amount
 			var thr: float = (SMALL_HIT_FAR if view.field.overview else SMALL_HIT) * (0.0 if every else 1.0)
 			if kind == "tick":
@@ -4671,7 +4681,8 @@ class Hud extends Control:
 			if f.key == key and view.clock - f.t0 < 0.6:
 				n += 1
 		floats.append({"key": key, "p": sq.pos, "text": text, "col": col, "fs": fs, "t0": view.clock, "kind": kind, "amount": amount,
-			"pop": view.clock, "n": n % 3, "jx": randf_range(-22, 22), "crit": crit, "num": true, "born": view.clock, "minor": minor})
+			"pop": view.clock, "n": n % 3, "jx": randf_range(-22, 22), "crit": crit, "num": true, "born": view.clock, "minor": minor,
+			"guard_kind": guard_kind})
 
 	var cut = null           # 고유기 컷인 {k, name, shout, camp, col, t}
 	var _brush := PackedVector2Array()
@@ -4815,6 +4826,7 @@ class Hud extends Control:
 			for pw in kit_prewarm:
 				draw_string(DB.font_bold, Vector2(-9999, -9999), str(pw[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(pw[1]), Color(1, 1, 1, 0.003))
 			kit_prewarm.clear()
+		_announcement_rect = _measure_announcement()
 		_draw_all()
 		_draw_deck_links()
 		var tq := Time.get_ticks_usec()
@@ -5255,6 +5267,7 @@ class Hud extends Control:
 		var camp := "A"
 		var selected := false
 		var contributing := false
+		var guard: Texture2D
 		func _draw() -> void:
 			var bw: float = BattleView.Hud.PAINT_HP_WIDTH
 			var tx := -bw * 0.5
@@ -5281,6 +5294,8 @@ class Hud extends Control:
 				draw_rect(Rect2(bar.position, Vector2(bw * clampf(m / 100.0, 0.0, 1.0), 2.0)), Color("#d27865") if m < 30.0 else BattleView.Hud.PAINT_MORALE)
 				if m > 100.0:
 					draw_rect(Rect2(bar.position, Vector2(bw * clampf((m - 100.0) / (Battle.MORALE_MAX - 100.0), 0.0, 1.0), 2.0)), BattleView.Hud.MORALE_OVER_COL)
+			if guard != null:
+				draw_texture_rect(guard, Rect2(Vector2(panel.end.x - 5.0, -3.0), Vector2(15, 15)), false)
 			# 11/22 상태 기호는 BadgeRow 가 따로 그린다 —— 메달 층 위 딱지 층이라 이웃 메달에 가려지지 않는다
 
 	## 11/22 메달 아래 상태 딱지 줄 (최대 넷, 넘치면 「+N」) —— 버프 초록 · 디버프 빨강 테두리. 메달과 같은 자리에 두고 바뀔 때만 다시 그린다
@@ -5416,32 +5431,28 @@ class Hud extends Control:
 			_horn(top, 4.0, tc, a)
 		_guard_mark(pc, rr, sq, a)
 
-	## 11/9 적 갑옷(방패) · 결계(소용돌이) 표지 —— 메달 오른쪽 아래. 깎인 동안(상태 cut_def · cut_res)은 붉은 테 + 금 간 선. 아군 · 막 없는 부대는 없다
-	func _guard_mark(pc: Vector2, rr: float, sq: Squad, a: float) -> void:
+	const GUARD_ARMOR := preload("res://assets/ui/guard/icon_armor.png")
+	const GUARD_ARMOR_CRACK := preload("res://assets/ui/guard/icon_armor_crack.png")
+	const GUARD_WARD := preload("res://assets/ui/guard/icon_ward.png")
+	const GUARD_WARD_CRACK := preload("res://assets/ui/guard/icon_ward_crack.png")
+
+	static func _guard_icon(sq: Squad) -> Texture2D:
 		if sq.camp != "B" or not sq.alive:
-			return
+			return null
 		var sh: Array = sq.row.get("sh", [0.0, 0.0])
-		var ward: bool = float(sh[0]) <= 0.0 and float(sh[1]) > 0.0
-		if float(sh[0]) <= 0.0 and not ward:
+		if float(sh[0]) > 0.0:
+			return GUARD_ARMOR_CRACK if sq.statuses.has("cut_def") else GUARD_ARMOR
+		if float(sh[1]) > 0.0:
+			return GUARD_WARD_CRACK if sq.statuses.has("cut_res") else GUARD_WARD
+		return null
+
+	func _guard_mark(pc: Vector2, rr: float, sq: Squad, a: float) -> void:
+		var icon := _guard_icon(sq)
+		if icon == null:
 			return
-		var broken: bool = sq.statuses.has("cut_res" if ward else "cut_def")
-		var s := maxf(4.0, rr * 0.42)
+		var d := maxf(13.0, rr * 1.15)
 		var c := pc + Vector2(rr * 0.78, rr * 0.78)
-		var base := Color("#6fa8ff") if ward else Color("#d8c27a")
-		var rim := Color("#ff5a4a") if broken else base
-		draw_circle(c, s + 2.0, Color(0, 0, 0, 0.6 * a))
-		if ward:
-			draw_circle(c, s + 1.0, Color(0.05, 0.08, 0.16, 0.92 * a))
-			for i in 2:      # 소용돌이 —— 반지름이 커지는 두 호
-				var r0 := s * (0.35 + 0.35 * i)
-				draw_arc(c, r0, i * PI, i * PI + PI * 1.5, 12, Color(rim, a), 1.4)
-		else:
-			var pts := PackedVector2Array([c + Vector2(-s, -s * 0.85), c + Vector2(s, -s * 0.85), c + Vector2(s, s * 0.05), c + Vector2(0, s * 1.1), c + Vector2(-s, s * 0.05)])
-			draw_colored_polygon(pts, Color(0.12, 0.1, 0.06, 0.92 * a))
-			pts.append(pts[0])
-			draw_polyline(pts, Color(rim, a), 1.4)
-		if broken:      # 금 —— 대각선 지그재그
-			draw_polyline(PackedVector2Array([c + Vector2(-s * 0.2, -s * 0.9), c + Vector2(s * 0.15, -s * 0.2), c + Vector2(-s * 0.15, s * 0.1), c + Vector2(s * 0.2, s * 0.9)]), Color(1, 0.9, 0.85, a), 1.3)
+		draw_texture_rect(icon, Rect2(c - Vector2.ONE * d * 0.5, Vector2.ONE * d), false, Color(1, 1, 1, a))
 
 	## 화면 밖(카메라 뒤 −99999 등) 좌표면 다각형 분할이 실패해 오류가 쏟아진다 (11/3) —— 그리지 않는다
 	func _on_screen(p: Vector2) -> bool:
@@ -6023,6 +6034,10 @@ class Hud extends Control:
 					_medal_layer.add_child(node)
 					_medal_nodes[sq.key] = node
 				var bz: bool = bool(sq.row.get("boss", false)) and sq.alive
+				var guard := _guard_icon(sq)
+				if node.guard != guard:
+					node.guard = guard
+					node.queue_redraw()
 				if node.name_ != nw[0] or node.S != S or node.boss != bz or node.mo != mo or node.hp_fill != fill or node.hp_max != sq.max or node.camp != sq.camp:
 					node.boss = bz
 					node.hp_fill = fill
@@ -6143,13 +6158,23 @@ class Hud extends Control:
 		tq = view.field.pt("머리표·메달", tq)
 		# 떠오르는 글씨
 		_float_top = 62.0 if decisive_on else 58.0      # 11/20 폴리싱: 위 띠(병력 · 사기 · 시계, 결전 띠가 있으면 그 아래) 밑에서 멈춘다 —— 위쪽 부대의 숫자 · 외침이 띠 글씨 뒤로 겹쳐 들어갔다
+		_number_rects.clear()
+		if _announcement_rect.has_area():
+			_number_rects.append(_announcement_rect.grow(3.0))
 		var keep := []
 		for f in floats:
 			var life := 1.6 if f.get("crit", false) else 1.3
-			var u: float = (view.clock - f.t0) / life
-			if u >= 1.0:
+			var age: float = view.clock - f.t0
+			if age >= life:
 				continue
 			keep.append(f)
+			if painted and f.get("num", false):
+				var visible_life := 1.1 if f.get("crit", false) else 0.9
+				if age >= visible_life:
+					f.erase("rect")
+					continue
+				life = visible_life
+			var u := age / life
 			var col: Color = f.col
 			col.a = 1.0 - maxf(0, u - 0.55) / 0.45
 			if f.get("num", false):
@@ -6247,21 +6272,12 @@ class Hud extends Control:
 				_draw_decisive(bx + bw * 0.5, 45.0)
 		if view.speed == 0.0:
 			_text(fd, Vector2(0, size.y / 2), "일 시 정 지", HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, DB.PAL.bamboo)
-		if ann and cut == null:      # 11/20 2차: 컷인 동안은 숨기고 시계도 멈춘다(_process) —— 컷인이 걷힌 뒤에 뜬다
+		if _announcement_rect.has_area():
 			var aa: float = clampf(ann.t / 0.15, 0, 1) * clampf((1.8 - ann.t) / 0.4, 0, 1)
 			var ac: Color = ann.col
-			if not ann.has("fs"):      # 글 크기 · 폭은 알림마다 한 번만 잰다 (예전엔 프레임마다)
-				var afs0 := 20
-				var aw0: float = DB.font_display.get_string_size(ann.text, HORIZONTAL_ALIGNMENT_LEFT, -1, afs0).x
-				while afs0 > 12 and aw0 > size.x - 40:
-					afs0 -= 1         # 세로 화면에서 폭을 넘지 않게
-					aw0 = DB.font_display.get_string_size(ann.text, HORIZONTAL_ALIGNMENT_LEFT, -1, afs0).x
-				ann["fs"] = afs0
-				ann["w"] = aw0
 			var afs: int = ann.fs
-			var ay := 84.0 + 46 * _charge_rows + 32 * _join_rows      # 11/7 기 모으기 표시가 있으면 그 아래
-			# 11/20 2차: 옅은 먹 받침 —— 그 자리를 지나는 피해 숫자 · 메달이 알림 글 뒤로 비쳐 읽기 어려웠다. 글 폭에 맞춘 띠, 알림과 같이 사라진다
-			_plate(Rect2((size.x - float(ann.w)) * 0.5 - 12.0, ay - afs - 1.0, float(ann.w) + 24.0, afs + 10.0), aa)
+			var ay := _announcement_rect.position.y + afs + 1.0
+			_plate(_announcement_rect, aa)
 			_text(DB.font_display, Vector2(0, ay), ann.text, HORIZONTAL_ALIGNMENT_CENTER, size.x, afs, Color(ac, aa))
 		if mrout != null and cut == null:
 			_draw_morale_rout()
@@ -6298,6 +6314,47 @@ class Hud extends Control:
 			_draw_wp_graph(y)
 
 	var _float_top := 44.0      # 떠오르는 글 · 숫자가 올라갈 수 있는 맨 위 (위 띠 아래 —— _draw_all 이 매 프레임 정한다)
+	var _announcement_rect := Rect2()
+	var _number_rects: Array[Rect2] = []
+
+	func _place_damage_number(rect: Rect2, previous_offset: Vector2) -> Rect2:
+		var best := rect
+		var least_overlap := INF
+		# Try the last placement first so numbers keep drifting instead of switching lanes.
+		var dx := rect.size.x * 0.65 + 3.0
+		var dy := rect.size.y + 3.0
+		var offsets := [previous_offset, Vector2.ZERO, Vector2(-dx, 0), Vector2(dx, 0),
+			Vector2(0, -dy), Vector2(0, dy), Vector2(-dx, -dy), Vector2(dx, -dy),
+			Vector2(-dx, dy), Vector2(dx, dy), Vector2(0, -2.0 * dy), Vector2(0, 2.0 * dy)]
+		for offset: Vector2 in offsets:
+			var candidate := Rect2(rect.position + offset, rect.size)
+			candidate.position.x = clampf(candidate.position.x, 0.0, maxf(0.0, size.x - rect.size.x))
+			candidate.position.y = maxf(_float_top, candidate.position.y)
+			var overlap := 0.0
+			for occupied in _number_rects:
+				overlap += candidate.intersection(occupied).get_area()
+			if overlap < least_overlap:
+				least_overlap = overlap
+				best = candidate
+			if overlap == 0.0:
+				break
+		_number_rects.append(best.grow(2.0))
+		return best
+
+	func _measure_announcement() -> Rect2:
+		if ann == null or cut != null:
+			return Rect2()
+		if ann.get("layout_width", -1.0) != size.x:
+			var fs := 20
+			var w := DB.font_display.get_string_size(ann.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			while fs > 12 and w > size.x - 40.0:
+				fs -= 1
+				w = DB.font_display.get_string_size(ann.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			ann["fs"] = fs
+			ann["w"] = w
+			ann["layout_width"] = size.x
+		var ay := 84.0 + 46.0 * _charge_rows + 32.0 * _join_rows
+		return Rect2((size.x - float(ann.w)) * 0.5 - 12.0, ay - float(ann.fs) - 1.0, float(ann.w) + 24.0, float(ann.fs) + 10.0)
 
 	func _draw_number(f: Dictionary, u: float, col: Color) -> void:
 		var base := _to_screen(f.p, 4.0)
@@ -6308,29 +6365,52 @@ class Hud extends Control:
 			base = view.field.to_screen(f.p, 0.0) + (_tok_off.get(f.key, Vector2.ZERO) as Vector2) + Vector2(0, -24)
 		var fd := DB.font_display
 		var crit: bool = f.crit
+		var painted := Type2View.painting_on() and flat
 		if f.get("minor", false):
 			col.a *= 0.7
 		var t: float = view.clock - f.t0
 		var p := base + Vector2(f.jx * (0.6 if flat else 1.0), -f.n * (19 if flat else 16) - ease(u, 0.5) * (34 if crit else 24))
-		if flat:
-			var tw: float = DB.font_bold.get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, f.fs).x * 1.18 + 6.0
-			var th: float = f.fs * 1.25
-			var p0 := base + Vector2(f.jx * 0.6, -f.n * 19)
-			p.y += _settle_dy(f, p0, tw, th)
-			p.y = maxf(p.y, _float_top + th + (16.0 if crit else 0.0))      # 11/20 위 띠 밑에서 멈춘다 (치명타는 위의 "치명타!" 줄만큼 더)
-			f.rect = Rect2(p + Vector2(-tw / 2, -th), Vector2(tw, th))
-		var sc := 1.0
-		if crit:
-			sc = lerpf(1.9, 1.0, ease(clampf(t / 0.14, 0, 1), 0.4))       # 쾅 찍혔다가 자리를 잡는다
+		var sc := 1.18 if flat else 1.0
+		var pop_time: float = t if crit else view.clock - f.pop
+		var peak := (1.25 if crit else 1.10) if painted else (1.9 if crit else 1.35)
+		sc *= lerpf(peak, 1.0, ease(clampf(pop_time / (0.14 if crit else 0.12), 0, 1), 0.4))
+		if crit and not painted:
 			p += Vector2(randf_range(-2, 2), randf_range(-2, 2)) * clampf(1.0 - t / 0.25, 0, 1)
-		else:
-			sc = lerpf(1.35, 1.0, ease(clampf((view.clock - f.pop) / 0.12, 0, 1), 0.4))   # 합쳐질 때마다 톡 튄다
-		draw_set_transform(p, 0, Vector2.ONE * sc * (1.18 if flat else 1.0))
-		var w := 160.0
 		var nf: Font = fd if crit else DB.font_bold
-		draw_string_outline(nf, Vector2(-w / 2, 2), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, 12 if crit else 10, Color(0, 0, 0, col.a * 0.35))     # 번진 그림자
-		draw_string_outline(nf, Vector2(-w / 2, 0), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, 7 if crit else 6, Color(0.03, 0.02, 0.01, col.a))
-		draw_string(nf, Vector2(-w / 2, 0), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, col)
+		var guard: Texture2D
+		match f.get("guard_kind", ""):
+			"phys": guard = GUARD_ARMOR
+			"int": guard = GUARD_WARD
+		var glyph_w := nf.get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, f.fs).x
+		var icon_size := 12.0
+		var icon_space := icon_size + 3.0 if guard != null else 0.0
+		if flat:
+			var tw: float = (glyph_w + icon_space + 7.0) * sc
+			var th: float = (nf.get_ascent(f.fs) + 4.0) * sc
+			var p0 := base + Vector2(f.jx * 0.6, -f.n * 19)
+			if not painted:
+				p.y += _settle_dy(f, p0, tw, th)
+			p.x = clampf(p.x, tw * 0.5, maxf(tw * 0.5, size.x - tw * 0.5))
+			p.y = maxf(p.y, _float_top + th + (16.0 if crit and not CALM else 0.0))
+			var rect := Rect2(p + Vector2(-tw / 2, -th), Vector2(tw, th + (nf.get_descent(f.fs) + 4.0) * sc))
+			if painted:
+				var placed := _place_damage_number(rect, f.get("number_offset", Vector2.ZERO))
+				f.number_offset = placed.position - rect.position
+				p += f.number_offset
+				rect = placed
+			elif _announcement_rect.has_area() and rect.intersects(_announcement_rect.grow(3.0)):
+				var offset := _announcement_rect.end.y + 3.0 - rect.position.y
+				p.y += offset
+				rect.position.y += offset
+			f.rect = rect
+		draw_set_transform(p, 0, Vector2.ONE * sc)
+		var w := 160.0
+		var text_x := (icon_space - w) * 0.5
+		draw_string_outline(nf, Vector2(text_x, 2), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, 12 if crit else 10, Color(0, 0, 0, col.a * 0.35))
+		draw_string_outline(nf, Vector2(text_x, 0), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, 7 if crit else 6, Color(0.03, 0.02, 0.01, col.a))
+		draw_string(nf, Vector2(text_x, 0), f.text, HORIZONTAL_ALIGNMENT_CENTER, w, f.fs, col)
+		if guard != null:
+			draw_texture_rect(guard, Rect2(Vector2(-(glyph_w + icon_space) * 0.5, -icon_size + 1.0), Vector2.ONE * icon_size), false, Color(1, 1, 1, col.a))
 		if crit and not CALM:      # 12/2 정리 —— 「치명타!」 글은 접는다 (노란 큰 숫자 · 쾅 찍힘으로 충분)
 			var lc := Color(1, 0.95, 0.8, col.a)
 			draw_string_outline(DB.font_bold, Vector2(-w / 2, -f.fs - 2), "치명타!", HORIZONTAL_ALIGNMENT_CENTER, w, 12, 5, Color(0.35, 0.03, 0, col.a))

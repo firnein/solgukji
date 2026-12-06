@@ -827,6 +827,15 @@ func _sheet_style() -> void:
 	if _sheet == null:
 		return
 	_sheet_side = is_wide()
+	if _sheet_scroll != null:
+		var bar := _sheet_scroll.get_v_scroll_bar()
+		bar.custom_minimum_size.x = 10.0 if _sheet_side else 0.0
+		if _sheet_side:
+			bar.add_theme_stylebox_override("grabber", UI.flat(Color(DB.PAL.bamboo, 0.60), Color.TRANSPARENT, 0, 5, 0))
+			bar.add_theme_stylebox_override("scroll", UI.flat(DB.PAL.ink, Color.TRANSPARENT, 0, 5, 0))
+		else:
+			bar.remove_theme_stylebox_override("grabber")
+			bar.remove_theme_stylebox_override("scroll")
 	if _sheet_side:
 		_sheet.anchor_left = 1
 		_sheet.anchor_right = 1
@@ -1081,15 +1090,21 @@ func _build_title() -> void:
 		lv_sub = "방 %s · %s" % [str(live.get("room", "")), "방금 전 소식" if ago < 1 else "%d분 전 소식" % ago if ago < 60 else "%d시간 전 소식" % (ago / 60)]
 	var live_on := not live.is_empty()
 	_title_info = {}
-	bv.add_child(_title_btn2("멀티 이어하기", lv_sub, func():
+	var multi_resume := _title_btn2("멀티 이어하기", lv_sub, func():
 		if online == null:
 			online = Online.new()
 			online.gs = self
 			add_child(online)
-		online.rejoin(live), live_on, live_on, "multi"))
-	bv.add_child(_title_btn2("싱글 이어하기", sv_sub, _continue, has_sv, has_sv and not live_on, "single"))
+		online.rejoin(live), live_on, live_on, "multi")
+	var single_resume := _title_btn2("싱글 이어하기", sv_sub, _continue, has_sv, has_sv and not live_on, "single")
+	for resume in [multi_resume, single_resume]:
+		if not resume.disabled:
+			bv.add_child(resume)
 	bv.add_child(_title_btn("새 판 시작", _confirm_new if Run.has_save() else _new_game, not has_sv and not live_on))      # 11/14 UI 4단계: 저장된 판이 있으면 확인부터
 	bv.add_child(_title_btn("온라인 대전", _go_online, false))
+	for resume in [multi_resume, single_resume]:
+		if resume.disabled:
+			bv.add_child(resume)
 	var low := UI.hbox(UI.SP_S)
 	var sb := UI.btn_ghost("설정", _settings_sheet, UI.BH_S)
 	# 11/7 버전 · 업데이트 내역 (data/changelog.json)
@@ -1133,7 +1148,7 @@ var _title_info := {}          # 점검용 —— 이어하기 버튼 상태 {�
 ## 이어하기 버튼 —— 큰 글 + 부제 한 줄. 이을 게 없으면(on=false) 눌리지 않고 흐리게, 부제가 이유
 func _title_btn2(text: String, sub: String, cb: Callable, on: bool, main: bool, key: String) -> Button:
 	var b := _title_btn("", cb if on else func(): pass, main and on)
-	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 64.0)
+	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 64.0 if on else 48.0)
 	b.disabled = not on
 	var bx := VBoxContainer.new()
 	bx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1970,7 +1985,7 @@ func _draw_reveal_check(fresh := false) -> void:
 		_draw_reveal(run.last_draw.slice(from), grew)
 
 
-## 공개 연출 —— 머리띠 아래에 기본패 줄 하나 (병종 타일 × 받은 수) 를 1초 남짓 띄운다. 입력은 막지 않는다 (마우스 무시)
+## 공개 연출 —— 새로 받은 기본패만 짧게 알린다. 입력은 막지 않는다.
 func _draw_reveal(cards: Array, more := false) -> void:
 	if cards.is_empty():
 		return
@@ -1979,30 +1994,33 @@ func _draw_reveal(cards: Array, more := false) -> void:
 	for k in cards:
 		cnt[str(k)] = int(cnt.get(str(k), 0)) + 1
 	var p := PanelContainer.new()
+	p.name = "DrawReceipt"
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", UI.flat(Color("#0d1220", 0.93), Color(DB.PAL.gold, 0.75), 1, UI.R, 8))
 	var v := UI.vbox(4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := UI.lbl(("징병 —— 기본패 %d장 더" if more else "징집 —— 기본패 %d장") % cards.size(), UI.FS_BODY, DB.PAL.gold.lightened(0.2), true)
+	var l := UI.lbl(("징병 · 기본패 +%d장" if more else "징집 · 기본패 +%d장") % cards.size(), UI.FS_BODY, DB.PAL.gold.lightened(0.2), true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
-	var row := UI.hbox(4)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var parts := PackedStringArray()
 	for k in Run.sort_cards(cnt.keys()):
-		var t := MiniTile.new().setup(str(k), int(cnt[k]))
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		t.custom_minimum_size = Vector2(30, HAND_TILE.y)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.size_flags_stretch_ratio = 1.0
-		row.add_child(t)
-	v.add_child(row)
+		parts.append("%s +%d" % [DB.person(k), int(cnt[k])])
+	var wmax := minf(size.x - 2.0 * UI.SP_M, 360.0)
+	var summary := " · ".join(parts)
+	var fs := UI.fit_fs(DB.font_body, summary, UI.FS_CAP, UI.FS_TINY, wmax - 16.0)
+	var counts := UI.lbl(summary, fs, DB.PAL.paper)
+	counts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	counts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	counts.clip_text = true
+	counts.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	v.add_child(counts)
 	p.add_child(v)
 	add_child(p)
 	var y0 := (_top.get_global_rect().end.y - global_position.y + UI.SP_S) if is_instance_valid(_top) else 80.0
-	if _band_busy and is_instance_valid(_band_node) and _band_node.visible:      # 「아침이 밝았습니다」 띠가 같은 자리에 떠 있으면 그 아래로
+	if page == "draw":
+		y0 = maxf(y0, size.y - _safe_insets().size.y - 140.0)
+	elif _band_busy and is_instance_valid(_band_node) and _band_node.visible:      # 「아침이 밝았습니다」 띠가 같은 자리에 떠 있으면 그 아래로
 		y0 = _band_node.offset_bottom + UI.SP_S
-	var wmax := minf(size.x - 2.0 * UI.SP_M, 60.0 * cnt.size() + 40.0)
 	p.position = Vector2((size.x - wmax) / 2.0, y0)
 	p.size = Vector2(wmax, 0)
 	p.pivot_offset = Vector2(wmax / 2.0, 0)
@@ -2249,14 +2267,15 @@ func _menu() -> void:
 	b.add_child(UI.hint("행동할 때마다 자동으로 저장됩니다. 전투 도중 앱을 꺼도 다음에 열면 그 전투를 마무리합니다."))
 
 
-func _settings_sheet() -> void:
+func _settings_sheet(preserve_scroll := false) -> void:
+	var scroll_y := _sheet_scroll.scroll_vertical if preserve_scroll else 0
 	var b := open_sheet("설정")
 	if not Settings.PAINTING_ONLY:      # 11/19 사용자: 삽화 방식만 —— 화풍 선택칸을 숨긴다
 		b.add_child(UI.eyebrow("전투 화풍"))
 		b.add_child(UI.segmented([["painting", "전쟁 삽화"], ["crowd", "기존 군집"]], "painting" if Settings.war_painting else "crowd", func(key):
 			Settings.war_painting = key == "painting"
 			Settings.save_cfg()
-			_settings_sheet()))
+			_settings_sheet(true)))
 		b.add_child(UI.hint("다음 전투부터 적용됩니다."))
 	b.add_child(UI.eyebrow("전투 품질 — 병사 수 · 해상도 · 그림자"))
 	var qs := []
@@ -2266,7 +2285,7 @@ func _settings_sheet() -> void:
 		Settings.quality = int(key)
 		Settings.apply()
 		Settings.save_cfg()
-		_settings_sheet()))
+		_settings_sheet(true)))
 	b.add_child(UI.hint("병사 수 %d%% · 휴대폰은 '낮음'부터 시작합니다. 다음 전투부터 적용됩니다." % roundi(Settings.COUNT_SCALE[Settings.quality] * 100)))
 	if SHOW_DOTS:      # 11/3 사용자: 점묘 방식 옵션은 숨긴다 (점검용 --gdots 는 그대로)
 		b.add_child(UI.eyebrow("전장 표현"))
@@ -2275,7 +2294,7 @@ func _settings_sheet() -> void:
 			Settings.save_cfg()
 			if _battle:
 				_battle.apply_style()
-			_settings_sheet()))
+			_settings_sheet(true)))
 	if Settings.SHOW_3D:      # 11/9 3D · 수묵 선택은 숨겼다 (Settings.SHOW_3D) —— 늘 타입2
 		b.add_child(UI.eyebrow("전장 화풍"))
 		var style_now := "type2" if Settings.type2 else ("sumuk" if Settings.sumuk else "base")
@@ -2286,12 +2305,12 @@ func _settings_sheet() -> void:
 			Settings.save_cfg()
 			if _battle:
 				_battle.apply_style()
-			_settings_sheet()))
+			_settings_sheet(true)))
 	b.add_child(UI.eyebrow("피해 숫자"))      # 11/6 #16 정보 계층 —— 평타 숫자는 소음이 되기 쉽다
 	b.add_child(UI.segmented([["0", "큰 것만"], ["1", "모아서"], ["2", "모두"]], str(Settings.dmg_numbers), func(key):
 		Settings.dmg_numbers = int(key)
 		Settings.save_cfg()
-		_settings_sheet()))
+		_settings_sheet(true)))
 	b.add_child(UI.hint("큰 것만: 기술 · 고유기 · 치명타 숫자만. 모아서: 작은 타격은 합쳐서. 모두: 전부."))
 	b.add_child(UI.eyebrow("고유기 연출"))      # 11/22 사용자: 중후반 고유기 연출이 쉼 없이 나온다
 	b.add_child(UI.segmented([["0", "모두"], ["1", "중요한 것만"], ["2", "간단히"]], str(Settings.ult_fx), func(key):
@@ -2299,32 +2318,33 @@ func _settings_sheet() -> void:
 		Settings.save_cfg()
 		if _battle:
 			_battle.remark_ults()
-		_settings_sheet()))
+		_settings_sheet(true)))
 	b.add_child(UI.hint("중요한 것만: 내 장수의 첫 고유기 · 인연 합동의 첫 번째 · 적 신화의 첫 고유기 · 부대를 무너뜨린 한 방만 크게, 나머지는 멈추지 않고 이름과 효과만."))
-	b.add_child(UI.eyebrow("전투 카메라 연출"))      # 11/6 사용자: 불필요한 카메라 무빙 자제
-	b.add_child(UI.segmented([["0", "끔"], ["1", "적게"], ["2", "보통"]], str(Settings.cam_fx), func(key):
-		Settings.cam_fx = int(key)
-		Settings.save_cfg()
-		_settings_sheet()))
-	b.add_child(UI.hint("적게: 아군 고유기 · 적 신화 고유기 · 장수 격파 때만 다가갑니다. 보통: 첫 격돌 · 모든 고유기에도."))
-	b.add_child(UI.eyebrow("전장 확대"))      # 사용자 "유닛이 작아 답답하다"
-	b.add_child(UI.segmented([["1", "켬"], ["0", "끔"]], "1" if Settings.zoom_cam else "0", func(key):
+	if not Settings.PAINTING_ONLY:
+		b.add_child(UI.eyebrow("전투 카메라 연출"))
+		b.add_child(UI.segmented([["0", "끔"], ["1", "적게"], ["2", "보통"]], str(Settings.cam_fx), func(key):
+			Settings.cam_fx = int(key)
+			Settings.save_cfg()
+			_settings_sheet(true)))
+		b.add_child(UI.hint("적게: 주요 고유기와 격파만. 보통: 첫 격돌과 모든 고유기에도 다가갑니다."))
+	b.add_child(UI.eyebrow("전장 카메라"))
+	b.add_child(UI.segmented([["1", "전투 따라가기"], ["0", "고정"]], "1" if Settings.zoom_cam else "0", func(key):
 		Settings.zoom_cam = key == "1"
 		Settings.save_cfg()
-		_settings_sheet()))
-	b.add_child(UI.hint("켬: 빈 여백을 줄여 유닛을 키웁니다. 화면은 움직이지 않습니다."))
+		_settings_sheet(true)))
+	b.add_child(UI.hint("따라가기: 남은 부대에 맞춰 천천히 확대합니다. 고정: 전장 전체를 유지합니다."))
 	if Settings.type2:      # 11/6 타입2 전황 표시 단계 (일시정지하면 늘 자세히)
 		b.add_child(UI.eyebrow("전황 표시 (타입2)"))
 		b.add_child(UI.segmented([["0", "끔"], ["1", "간단"], ["2", "자세히"]], str(Settings.tac_info), func(key):
 			Settings.tac_info = int(key)
 			Settings.save_cfg()
-			_settings_sheet()))
+			_settings_sheet(true)))
 		b.add_child(UI.hint("간단: 진형 소개 · 책략 실. 자세히: 사거리 · 진격 화살표까지. 일시정지하면 자세히 보입니다."))
 	b.add_child(UI.eyebrow("성능 표시"))      # 11/6 휴대폰 실측용
 	b.add_child(UI.segmented([["0", "끔"], ["1", "켬"]], "1" if Settings.perf_hud else "0", func(key):
 		Settings.perf_hud = key == "1"
 		Settings.save_cfg()
-		_settings_sheet()))
+		_settings_sheet(true)))
 	b.add_child(UI.hint("전투 왼쪽 위에 fps · 계산 병사 · 보이는 인형 수 · 부하 조절 단계를 띄웁니다. 타입2 는 품질과 상관없이 병사 수를 그대로 둡니다."))
 	# 11/4 사용자: 직접 지휘 개념은 없앤다 —— 전투는 늘 AI 가 고유기를 쓴다
 	# 소리 크기 —— 끔 · 작게 · 보통 · 크게
@@ -2339,7 +2359,7 @@ func _settings_sheet() -> void:
 			Settings.save_cfg()
 			Sfx.apply_volume()
 			Sfx.play("gain")
-			_settings_sheet()))
+			_settings_sheet(true)))
 	var vb := CheckButton.new()
 	vb.focus_mode = Control.FOCUS_NONE      # 11/20 조작: 누른 버튼에 포커스가 남아 스페이스 · 엔터가 다시 누르지 않게
 	vb.text = "누를 때 진동"
@@ -2357,6 +2377,8 @@ func _settings_sheet() -> void:
 			_coach_i = 0
 			close_sheet()
 			go("draw"), "ghost", UI.BH_S))
+	if scroll_y > 0:
+		_restore_sheet_scroll.call_deferred(scroll_y)
 
 
 # ───────── 첫 판 안내 (11/9) ─────────
@@ -2645,9 +2667,10 @@ func recipe_sheet(out: String) -> void:
 	var progress := UI.vbox(2)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	progress.add_child(UI.lbl("조합 재료 %d/%d · 진행 %d%%" % [pg.x, pg.y, run.goal_pct(out)], UI.FS_CAP, DB.PAL.bamboo, true))
+	progress.add_child(UI.lbl("조합 재료 %d/%d" % [pg.x, pg.y], UI.FS_CAP, DB.PAL.paper, true))
 	progress.add_child(SheetStyle.tier_meter(tier_segs(out)))      # 11/26 가진 재료는 등급 색으로
-	progress.add_child(UI.lbl("%d장 부족" % (pg.y - pg.x) if pg.x < pg.y else "재료 갖춤", UI.FS_CAP, DB.PAL.text_dim))
+	var needs_materials := pg.x < pg.y
+	progress.add_child(UI.lbl("%d장 부족" % (pg.y - pg.x) if needs_materials else "재료 갖춤", UI.FS_CAP, SheetStyle.WARN if needs_materials else ABIL_VAL))
 	actions.add_child(progress)
 	var pin := _pin_btn(out, func():
 		var scroll_y := _sheet_scroll.scroll_vertical
@@ -2723,6 +2746,8 @@ func recipe_sheet(out: String) -> void:
 func _compact_ability_summary(k: String) -> Control:
 	var box := UI.vbox(2)
 	var abilities := _ability_items(k)
+	var accents := {"고유기": ABIL_ULT_COLOR, "고유 특기": ABIL_TRAIT_COLOR,
+		"위세": ABIL_AURA_COLOR, "기인": ABIL_AURA_COLOR, "패업": ABIL_PAEUP_COLOR}
 	for kind in ["고유기", "고유 특기", "위세", "기인", "패업"]:
 		for it in abilities:
 			if it.kind != kind:
@@ -2735,7 +2760,9 @@ func _compact_ability_summary(k: String) -> Control:
 					category = word
 					break
 			var line := UI.hbox(5)
-			line.add_child(UI.lbl(kind, UI.FS_CAP, DB.PAL.gold))
+			var kind_label := UI.lbl(kind, UI.FS_CAP, accents[kind])
+			kind_label.custom_minimum_size.x = 50
+			line.add_child(kind_label)
 			var name_label := UI.lbl(str(it.name), UI.FS_CAP, DB.PAL.paper, true)
 			name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -3095,8 +3122,9 @@ func _page_draw() -> Control:
 			for t in grp[0]:
 				if by.has(t):
 					tn.append(DB.TIER[t].n)
-					cnt += by[t].size()
-			var hl := UI.lbl("%s  %d" % [" · ".join(tn), cnt], UI.FS_CAP, DB.TIER[grp[0][0]].c.lightened(0.2), true)
+					for k in by[t]:
+						cnt += int(p[k])
+			var hl := UI.lbl("%s · %d장" % [" · ".join(tn), cnt], UI.FS_CAP, DB.TIER[grp[0][0]].c.lightened(0.2), true)
 			inner.add_child(hl)
 			inner.add_child(g)
 		else:
@@ -3603,7 +3631,25 @@ func _uq_kit_row(k: String, slot: String) -> Control:
 func _confirm_unique(iid: String) -> void:
 	var scroll_y := _sheet_scroll.scroll_vertical
 	var b := open_sheet("아이템을 받을까요?", DB.PAL.gold)
-	b.add_child(UI.lbl(str(DB.IT[iid].name), UI.FS_TITLE, DB.PAL.paper, true))
+	var item: Dictionary = DB.IT[iid]
+	var item_color := UI.item_col(iid)
+	var summary := UI.hbox(UI.SP_M)
+	var art := ItemArt.View.new(iid, 48)
+	art.custom_minimum_size = Vector2(48, 48)
+	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	summary.add_child(art)
+	var copy := UI.vbox(2)
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	copy.add_child(UI.wrap_text(UI.lbl(str(item.name), UI.FS_TITLE, DB.PAL.paper, true)))
+	var stats := UI.item_text(iid)
+	if not stats.is_empty():
+		copy.add_child(UI.hint(stats))
+	summary.add_child(copy)
+	summary.add_child(SheetStyle.chip(str(item.grade), item_color))
+	var card := UI.panel(summary, 10)
+	card.add_theme_stylebox_override("panel", UI.flat(Color(item_color, 0.08), Color(item_color, 0.55), 1, UI.R, 10))
+	b.add_child(card)
 	b.add_child(UI.hint("확정하면 이번 보급에서 다른 아이템을 고를 수 없습니다."))
 	var row := UI.hbox(UI.SP_S)
 	var cancel := UI.btn("취소", func():
@@ -3613,6 +3659,7 @@ func _confirm_unique(iid: String) -> void:
 		if act("pick_unique", [iid]):
 			Sfx.play("gain")
 			close_sheet(), "pri")
+	SheetStyle.main_btn(accept)
 	for button in [cancel, accept]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(button)
@@ -5242,17 +5289,7 @@ func _kit_section(k: String) -> Control:
 	var box := UI.vbox(3)
 	box.name = "KitSection"
 	var have := Kit.SLOTS.filter(func(sl): return not Kit.cell(k, sl).is_empty())      # 11/29 있는 칸만 (낮은 등급 자동 키트는 Q · R · P 일부만 —— 없는 칸은 숨긴다)
-	# 12/6 폴리싱: 칸 다섯 개(신화)면 「Q 일반기술 · W 일반기술 · E 일반기술 …」 이 화면 너비를 넘어 시트가 옆으로 밀렸다 —— 같은 종류는 묶는다 (Q·W·E 일반기술)
-	var kinds: Array = []
-	var keys_of := {}
-	for sl in have:
-		var kd: String = Kit.SLOT_KIND[sl]
-		if not keys_of.has(kd):
-			kinds.append(kd)
-			keys_of[kd] = []
-		keys_of[kd].append(Kit.SLOT_N[sl])
-	var legend := " · ".join(kinds.map(func(kd): return "%s %s" % ["·".join(keys_of[kd]), kd]))
-	var head := SheetStyle.section("장수 키트", "" if can_up else legend)
+	var head := SheetStyle.section("장수 키트")
 	if can_up:
 		var hl := UI.lbl("가진 %s" % Kit.CUR_N, SheetStyle.FS_SUB, SheetStyle.DIM)
 		hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -5264,14 +5301,13 @@ func _kit_section(k: String) -> Control:
 		var rh := UI.hbox(6)
 		rh.name = "KitRuleRow"
 		rh.add_child(_kit_pips(ups, "", 16.0))
-		var rule_text := "%d칸을 모두 강화했다 · 더 강화할 수 없다" % Kit.MAX_UP
-		if not full:
-			rule_text = "장수마다 %d칸 · %s %s · 되돌릴 수 없음 · 줄을 누르면 강화 효과" % [Kit.MAX_UP, Kit.CUR_N, " → ".join(Kit.up_costs(k).map(func(x): return str(x)))]
+		var progress_text := "강화 %d/%d" % [ups.size(), Kit.MAX_UP]
+		var rule_text := progress_text + (" · 강화 완료" if full else " · 기술을 눌러 효과 보기")
 		var need := Kit.up_cost(run.kit, k)
 		var lack: bool = not full and run.merit < need      # 전공이 모자라면 줄마다 쓰지 않고 여기 한 번만
 		if lack:
-			rule_text = "%s %d 모자람 (%d/%d) · 장수마다 %d칸 · 되돌릴 수 없음" % [Kit.CUR_N, need - run.merit, run.merit, need, Kit.MAX_UP]
-		var rule := UI.lbl(rule_text, 11, SheetStyle.GOLD_HI if full else (SheetStyle.WARN if lack else SheetStyle.DIM))
+			rule_text = "%s · %s %d 부족" % [progress_text, Kit.CUR_N, need - run.merit]
+		var rule := UI.lbl(rule_text, UI.FS_CAP, SheetStyle.GOLD_HI if full else (SheetStyle.WARN if lack else DB.PAL.paper))
 		rule.name = "KitRule"
 		rule.clip_text = true
 		rule.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

@@ -232,16 +232,16 @@ func _handle(id: int, d: Dictionary) -> void:
 				send(id, {"t": "error", "msg": "그런 방이 없다: %s" % code})
 				return
 			var r: Room = rooms[code]
-			# 11/9 사용자: 다른 방에 있다가 들어가면 먼저 나간다 (진행 중이던 방은 자리를 봇에게). 이미 들어 있는 방이면 그 자리로 그대로
-			if p.room != "" and p.room != code:
-				_leave(id)
 			if r.reattach(id, p.token, p.rec):
+				if p.room != "" and p.room != code:
+					_leave(id)
 				p.room = code
 				return
-			_leave(id)
-			if r.add_human(id, p.name, p.token, p.rec) < 0:
+			if r.started or r.humans().size() >= r.max_seats:
 				send(id, {"t": "error", "msg": "이미 시작했거나 자리가 없다"})
 				return
+			_leave(id)
+			r.add_human(id, p.name, p.token, p.rec)
 			p.room = code
 			print("%s 방 %s 참가" % [p.name, code])
 		"leave":

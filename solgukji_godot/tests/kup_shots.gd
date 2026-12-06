@@ -51,6 +51,22 @@ func _ready() -> void:
 	gs.go("deploy")
 	await _wait(0.6)
 	_clean(gs)
+	var original_form := r.form
+	var forms := DB.FORM.keys().filter(func(f): return not DB.FORM[f].get("foe", false))
+	r.set_form(forms.back())
+	gs.go("deploy")
+	await _wait(0.4)
+	var strip := _find(gs, "FormationStrip") as ScrollContainer
+	if strip != null:
+		var selected: Button
+		for button in strip.find_children("*", "Button", true, false):
+			if button.text == DB.FORM[r.form].n:
+				selected = button
+				break
+		ok(selected != null and selected.get_global_rect().end.x <= strip.get_global_rect().end.x + 1.0, "선택한 마지막 진형이 띠 안에 보인다")
+	await _shot("deploy")
+	r.set_form(original_form)
+	gs.go("deploy")
 
 	# 정보창 0칸 —— 전공 9
 	r.kit = {}
@@ -59,6 +75,7 @@ func _ready() -> void:
 	await _wait(0.9)
 	var sec := _find(gs._sheet_body, "KitSection")
 	ok(sec != null and _find(sec, "KitPips") == null and _find(sec, "KitRuleRow") != null, "정보창 머리 —— 강화 칸 현황 줄")
+	ok(sec != null and _texts(sec).contains("강화 0/2"), "강화 전 —— 현재 칸 수 표시")
 	ok(headless or _bottom(sec) <= gs._sheet_scroll.get_global_rect().end.y + 0.5, "정보창 0칸 —— P 까지 스크롤 없이 (끝 %.0f · 창 %.0f)" % [_bottom(sec), gs._sheet_scroll.get_global_rect().end.y])
 	await _shot("info_up0")
 
@@ -102,7 +119,7 @@ func _ready() -> void:
 	yes.pressed.emit()
 	await _wait(1.6)
 	sec = _find(gs._sheet_body, "KitSection")
-	ok(sec != null and _texts(sec).contains("모두 강화했다") and r.merit == 2, "2칸 채움 —— 정보창 「모두 강화했다」 · 전공 2")
+	ok(sec != null and _texts(sec).contains("강화 2/2 · 강화 완료") and r.merit == 2, "2칸 채움 —— 정보창에 강화 완료 · 전공 2")
 	ok(headless or _bottom(sec) <= gs._sheet_scroll.get_global_rect().end.y + 0.5, "정보창 2칸 —— P 까지 스크롤 없이")
 	await _shot("info_up2")
 	print("실패 %d" % fails)

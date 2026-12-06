@@ -98,6 +98,10 @@ func _ready() -> void:
 		gs._battle._set_speed(float(args.get("speed", "8")))
 		await gs._battle.ended
 		await get_tree().create_timer(2.4).timeout
+		if args.has("guard") and gs._report != null and gs._report.res.get("guard_stats", false):
+			gs._report.view = "guard"
+			gs._report._fill()
+			await get_tree().process_frame
 		await _shot("%s/report_%s_%s.png" % [out, kind, tag])
 		for sy in str(args.get("rscroll", "")).split(",", false):
 			if gs._report != null and gs._report.has_method("scroll_to"):

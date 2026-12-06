@@ -1012,7 +1012,11 @@ class BattlefieldScenery extends Control:
 		for obj in objects:
 			var p := view.map(obj.world)
 			var depth := lerpf(0.65, 1.15, obj.uv.y)
-			draw_set_transform(p, 0.0, Vector2.ONE * depth * zoom * float(obj.size))
+			var scale := depth * zoom * float(obj.size)
+			var margin := 76.0 * scale
+			if not Rect2(Vector2.ZERO, size).grow(margin).has_point(p):
+				continue
+			draw_set_transform(p, 0.0, Vector2.ONE * scale)
 			match obj.type:
 				"tree":
 					_shadow(18.0)
@@ -1031,6 +1035,7 @@ class BattlefieldScenery extends Control:
 					_shadow(12.0)
 					_shape([Vector2(-10, 0), Vector2(-6, -8), Vector2(4, -11), Vector2(11, -5), Vector2(9, 1)], Color("#6d6756"))
 					_shape([Vector2(-6, -8), Vector2(4, -11), Vector2(11, -5), Vector2(-1, -4)], Color("#948775"))
+					_shape([Vector2(-10, 0), Vector2(-6, -3), Vector2(-2, -2), Vector2(2, 1)], Color("#626749"))
 		draw_set_transform(Vector2.ZERO)
 
 	## 11/22 매복 지형 —— 진형 바깥 좌우 띠(전장 자리 고정)에 빽빽한 나무 · 바위 · 바위산. 가까울수록(띠 안쪽) 덤불, 멀수록 바위산
@@ -1058,6 +1063,8 @@ class BattlefieldScenery extends Control:
 		_shape([Vector2(-5 * k, -31), Vector2(6 * k, -24), Vector2(15 * k, -12), Vector2(22 * k, 0), Vector2(4 * k, 0), Vector2(0, -16)], Color("#4a483c"))
 		_shape([Vector2(-14 * k, -20), Vector2(-5 * k, -31), Vector2(-3 * k, -22), Vector2(-10 * k, -14)], Color("#857d68"))
 		_shape([Vector2(-22 * k, 0), Vector2(-17 * k, -7), Vector2(-9 * k, -4), Vector2(-4 * k, 0)], Color("#4f5838"))
+		draw_polyline(PackedVector2Array([Vector2(-7 * k, -22), Vector2(-3 * k, -15), Vector2(-8 * k, -10), Vector2(-7 * k, -4)]),
+			Color("#3c3a30"), 1.0, true)
 
 	func _shape(points: Array[Vector2], tint: Color) -> void:
 		draw_colored_polygon(PackedVector2Array(points), tint)
@@ -1071,10 +1078,14 @@ class BattlefieldScenery extends Control:
 		draw_rect(Rect2(p + Vector2(-w, -height), Vector2(width, height)), Color("#9d8564"))
 		_shape([p + Vector2(w, -height), p + Vector2(w + 7, -height - 6), p + Vector2(w + 7, -5), p + Vector2(w, 0)], Color("#655945"))
 		draw_rect(Rect2(p + Vector2(-3, -8), Vector2(6, 8)), Color("#423b31"))
+		draw_rect(Rect2(p + Vector2(-w, -height + 1), Vector2(width, 2)), Color("#766247"))
+		draw_rect(Rect2(p + Vector2(w - 7, -height + 6), Vector2(3, 3)), Color("#4e4034"))
 		var top := p - Vector2(0, height)
 		_shape([top + Vector2(-w - 5, 0), top + Vector2(-w + 4, -9), top + Vector2(w + 2, -9),
 			top + Vector2(w + 9, -4), top + Vector2(w + 4, 1)], Color("#4d5247"))
 		draw_line(top + Vector2(-w + 4, -9), top + Vector2(w + 2, -9), Color("#77796a"), 1.4)
+		for x in range(0, int(width) - 4, 5):
+			draw_line(top + Vector2(-w + 4 + x, -8), top + Vector2(-w - 1 + x, -1), Color("#3e453b"), 0.8)
 		draw_line(top + Vector2(-w - 4, 0), top + Vector2(w + 4, 1), Color("#35392f"), 1.8)
 
 	func _fort() -> void:
@@ -1085,7 +1096,10 @@ class BattlefieldScenery extends Control:
 			draw_rect(Rect2(i, -23, 5, 5), Color("#8e8775"))
 		for row in 2:
 			draw_line(Vector2(-41, -7 - row * 5), Vector2(41, -7 - row * 5), Color("#605d52"), 1)
+			for x in range(-36 + row * 5, 41, 10):
+				draw_line(Vector2(x, -7 - row * 5), Vector2(x, -2 - row * 5), Color("#605d52"), 0.8)
 		draw_rect(Rect2(-8, -13, 16, 13), Color("#49463f"))
+		draw_arc(Vector2(0, -5), 8.0, PI, TAU, 12, Color("#aaa086"), 1.5, true)
 		_building(Vector2(-34, -13), 18.0, 15.0)
 		_building(Vector2(28, -13), 18.0, 15.0)
 		_building(Vector2(-1, -14), 28.0, 19.0)

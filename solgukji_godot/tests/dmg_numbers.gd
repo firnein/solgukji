@@ -84,6 +84,62 @@ func _ready() -> void:
 	print("DMG_NUM|고유기 타격 사건 %d 개 모두 숫자 확인" % ult_hits)
 	if ult_hits == 0:
 		fails.append("이 판에 고유기 타격이 없다 (시험 덱을 바꿀 것)")
+	hud.size = Vector2(400, 866)
+	var plate := Rect2(145, 110, 110, 30)
+	hud._number_rects.assign([plate])
+	var origin := Rect2(149, 122, 55, 21)
+	var first: Rect2 = hud._place_damage_number(origin, Vector2.ZERO)
+	var second: Rect2 = hud._place_damage_number(origin, Vector2.ZERO)
+	if first.intersects(plate) or second.intersects(plate) or first.intersects(second):
+		fails.append("밀집 피해 숫자가 중앙 알림 또는 앞 숫자를 가린다")
+	var guard_unit: Squad = view.field.order.back()
+	guard_unit.camp = "B"
+	guard_unit.row["sh"] = [0.30, 0.0]
+	guard_unit.statuses.clear()
+	if hud._guard_icon(guard_unit) != hud.GUARD_ARMOR:
+		fails.append("갑옷 표지 누락")
+	guard_unit.statuses.append("cut_def")
+	if hud._guard_icon(guard_unit) != hud.GUARD_ARMOR_CRACK:
+		fails.append("갑옷 약화 표지 누락")
+	guard_unit.row["sh"] = [0.0, 0.15]
+	if hud._guard_icon(guard_unit) != hud.GUARD_WARD:
+		fails.append("결계 표지 누락")
+	guard_unit.statuses.append("cut_res")
+	if hud._guard_icon(guard_unit) != hud.GUARD_WARD_CRACK:
+		fails.append("결계 약화 표지 누락")
+	var wp := view.type2.painting
+	var blocked := -1
+	for i in res.ev.size():
+		if res.ev[i].has("guard_kind"):
+			blocked = i
+			break
+	if blocked < 0:
+		fails.append("실제 전투 기록에 방어한 타격이 없다")
+	else:
+		var report := BattleReport.make(res)
+		var report_total := 0.0
+		var event_total := 0.0
+		for cp in ["A", "B"]:
+			for row in report._rows(cp):
+				report_total += row.armor + row.ward
+		for hit in res.ev:
+			event_total += float(hit.get("guard_blocked", 0.0))
+		if not res.get("guard_stats", false) or event_total <= 0.0 or not is_equal_approx(report_total, event_total):
+			fails.append("결과표 방어 집계와 전투 기록이 다르다")
+		report.free()
+		var event: Dictionary = res.ev[blocked]
+		hud.floats.clear()
+		hud._small.clear()
+		Settings.dmg_numbers = 2
+		view._damage_number(blocked, event, event.f)
+		if not hud.floats.any(func(f): return f.get("guard_kind") == event.guard_kind and f.amount == event.n):
+			fails.append("방어 표지가 실제 피해 숫자에 전달되지 않는다")
+		wp.play_event(event, null)
+		if wp._guard_effects.get(event.f, {}).get("kind") != event.guard_kind:
+			fails.append("방어한 타격이 이펙트로 연결되지 않는다")
+		wp.play_event({"fx": "debuff", "st": "shred_" + event.guard_kind, "f": event.f}, null)
+		if wp._guard_effects.get(event.f, {}).get("kind") != "shred_" + event.guard_kind:
+			fails.append("파손 이펙트가 막힘 이펙트보다 우선하지 않는다")
 	print("FAIL: " + (" / ".join(fails) if not fails.is_empty() else "없음"))
 	view.field.ult.clear()
 	view.type2.painting.reset()

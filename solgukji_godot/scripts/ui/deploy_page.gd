@@ -19,6 +19,7 @@ var seg := ""                 # 아래 나눔 탭 —— hand · item. "" = 닫�
 const SEP := 10.0             # 진형 띠 · 편성판 · 아래 칸 사이 간격
 var _slide_up := false        # 방금 열었다 —— 올라오는 연출
 var _form_scroll := 0         # 진형 띠 가로 스크롤 —— 진형을 골라 다시 그려도 그 자리에 (11/6 사용자)
+var _shown_form := ""
 const MIN_LOWER_H := 150.0    # 열린 아래 목록의 최소 높이 (남는 높이는 모두 목록에)
 const HARD_CHIP := Vector2(84, UI.BH_S)      # 험지 토벌 칩 —— 켜도 꺼도 같은 크기 (11/15 칸 밀림)
 const HAND_TILE := Vector2(56, 80)     # 보유 카드 격자 한 칸 (최소 —— 남는 폭은 나눠 가진다)
@@ -53,6 +54,7 @@ func build() -> Control:
 	if wide:      # 11/28 가로 화면 —— 왼쪽 칸이 좁으면(창 4:3 등) 띠 끝 진형이 잘려 보였다. 넘기지 않고 줄을 바꿔 모두 보인다
 		var fw := UI.flow(UI.SP_S)
 		st = [fw, fw]
+	var selected_form_button: Button
 	for key in DB.FORM:
 		var fm: Dictionary = DB.FORM[key]
 		if fm.get("foe", false):      # 토벌 적 전용 대군 진형
@@ -61,6 +63,8 @@ func build() -> Control:
 		var b := TouchButton.new()
 		b.hit.x = 0.0
 		b.text = fm.n
+		if on:
+			selected_form_button = b
 		# 11/14 UI 4단계 (감사 07-4): 이름만으로는 모양을 몰랐다 —— 진형 칸 모양(mask)을 작은 점 그림 아이콘으로 이름 왼쪽에.
 		# 11/7 에 미니 격자를 뺀 까닭(칩 폭이 모자라 레이아웃이 무너짐)을 피해 버튼 icon 으로 —— 버튼이 제 폭을 재고, 띠는 가로로 넘긴다
 		b.icon = form_glyph(fm.get("mask", []), on)
@@ -81,10 +85,19 @@ func build() -> Control:
 	v.add_child(st[0])
 	if st[0] is ScrollContainer:
 		var sc0: ScrollContainer = st[0]
+		sc0.name = "FormationStrip"
+		var saved_scroll := _form_scroll
+		var reveal_selected := _shown_form != run.form
 		sc0.get_h_scroll_bar().value_changed.connect(func(x): _form_scroll = int(x))
 		(func():
+			await gs.get_tree().process_frame
 			if is_instance_valid(sc0):
-				sc0.scroll_horizontal = _form_scroll).call_deferred()
+				sc0.scroll_horizontal = saved_scroll
+				if reveal_selected and is_instance_valid(selected_form_button):
+					sc0.ensure_control_visible(selected_form_button)).call_deferred()
+		_shown_form = run.form
+	else:
+		_shown_form = ""
 
 	# 11/5 사용자: 작전(군령) 고르기 삭제. 11/9 사용자: 진형 우대(FORMBOON) 삭제 —— 진형은 모양(칸)과 칸 선호로만
 
@@ -107,9 +120,11 @@ func build() -> Control:
 		sel = ""
 		gs.act("auto_deploy"), "pri", UI.BH_S)
 	ab.add_theme_font_size_override("font_size", UI.FS_BODY)
+	ab.tooltip_text = "보유 장수를 기준으로 편성과 보급품을 다시 배치합니다."
 	ab.disabled = not gs.can_form()
 	hd.add_child(ab)
-	var cb := UI.btn("해제", func(): gs.act("clear_board"), "ghost", UI.BH_S)
+	var cb := UI.btn("비우기", func(): gs.act("clear_board"), "ghost", UI.BH_S)
+	cb.tooltip_text = "편성한 장수를 모두 보유 목록으로 돌려보냅니다."
 	cb.add_theme_font_size_override("font_size", UI.FS_BODY)
 	cb.disabled = not gs.can_form() or run.placed() == 0
 	hd.add_child(cb)

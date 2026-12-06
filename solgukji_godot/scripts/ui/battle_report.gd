@@ -154,6 +154,8 @@ const DOT_COL := Color("#ff8a3d")      # 지속 피해 몫 (준 피해 막대 �
 const HEAL_COL := Color("#7fd6a4")
 const MO_COL := Color("#8fb8ff")
 const SUP_COL := Color("#d8c27a")
+const ARMOR_COL := Color("#ffb697")
+const WARD_COL := Color("#ed9aff")
 
 
 func _fill() -> void:
@@ -163,7 +165,10 @@ func _fill() -> void:
 		_fill())
 	cs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nt.add_child(cs)
-	var vs := UI.segmented([["dmg", "피해"], ["heal", "치료"], ["sup", "지원"]], view, func(k):
+	var modes := [["dmg", "피해"], ["heal", "치료"], ["sup", "지원"]]
+	if res.get("guard_stats", false):
+		modes.append(["guard", "방어"])
+	var vs := UI.segmented(modes, view, func(k):
 		view = k
 		_fill())
 	vs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -185,21 +190,27 @@ func _fill() -> void:
 			parts.append("[b]%s[/b] ×%d" % [k, int(ch[k])])
 		_body.add_child(UI.wrap_text(UI.rich("[color=#%s]덱 연쇄[/color]  %s" % [("ffd257" if camp == "A" else "ff7a66"), "   ".join(parts)], UI.FS_BODY)))
 	var rows := _rows(camp)
-	var k1: String = {"dmg": "dmg", "heal": "htr", "sup": "gain"}[view]
-	var k2: String = {"dmg": "taken", "heal": "hmo", "sup": "mdmg"}[view]
-	if view != "dmg":      # 역할 기준이면 그 기여 순 (같으면 원래 피해 순)
+	var k1: String = {"dmg": "dmg", "heal": "htr", "sup": "gain", "guard": "armor"}[view]
+	var k2: String = {"dmg": "taken", "heal": "hmo", "sup": "mdmg", "guard": "ward"}[view]
+	if view == "guard":
+		rows.sort_custom(func(x, y): return x.armor + x.ward > y.armor + y.ward)
+	elif view != "dmg":      # 역할 기준이면 그 기여 순 (같으면 원래 피해 순)
 		rows.sort_custom(func(x, y): return x[k1] > y[k1] if x[k1] != y[k1] else (x[k2] > y[k2] if x[k2] != y[k2] else x.dmg > y.dmg))
 	var top_d := 1.0
 	var top_t := 1.0
 	for r in rows:
 		top_d = maxf(top_d, r[k1])
 		top_t = maxf(top_t, r[k2])
+	if view == "guard":
+		top_d = maxf(top_d, top_t)
+		top_t = top_d
 	for r in rows:
 		_body.add_child(Row.make(r, top_d, top_t, view))
 	var P := DB.PAL
 	var lg: Array = {"dmg": [[P.gold, "준 피해"], [DOT_COL, "지속"], [P.seal.lightened(0.05), "받은 피해"]],
 		"heal": [[HEAL_COL, "병력 회복"], [MO_COL, "사기 회복"]],
-		"sup": [[SUP_COL, "깎기로 늘린 피해"], [P.seal.lightened(0.35), "사기 피해"]]}[view]
+		"sup": [[SUP_COL, "깎기로 늘린 피해"], [P.seal.lightened(0.35), "사기 피해"]],
+		"guard": [[ARMOR_COL, "갑옷으로 막음"], [WARD_COL, "결계로 막음"]]}[view]
 	var parts := []
 	for it in lg:
 		parts.append("[color=#%s]■[/color] %s" % [it[0].to_html(false), it[1]])
@@ -269,6 +280,7 @@ func _rows(cp: String) -> Array:
 	var sk := {}
 	var ul := {}
 	var exits := {}
+	var blocked := {}
 	for e in res.ev:
 		var fx = e.get("fx")
 		if fx == "skill":
@@ -277,6 +289,13 @@ func _rows(cp: String) -> Array:
 			ul[e.a] = ul.get(e.a, 0) + 1
 		elif fx == "rout":
 			exits[str(e.f)] = e
+		if e.has("guard_blocked"):
+			var pair: Vector2 = blocked.get(e.f, Vector2.ZERO)
+			if e.guard_kind == "phys":
+				pair.x += float(e.guard_blocked)
+			else:
+				pair.y += float(e.guard_blocked)
+			blocked[e.f] = pair
 	var out := []
 	for i in res.roster.size():
 		var u: Dictionary = res.roster[i]
@@ -284,10 +303,12 @@ func _rows(cp: String) -> Array:
 			continue
 		var exit: Dictionary = exits.get(str(u.key), {})
 		var cause := str(exit.get("rout_cause", ""))
+		var guard: Vector2 = blocked.get(u.key, Vector2.ZERO)
 		if cause == "" and not exit.is_empty():      # 이전 버전의 재생 결과도 읽는다
 			var text := str(exit.get("t", ""))
 			cause = "morale" if text.contains("끝내 패주") else ("annihilated" if text.contains("병력이 다해") else ("troops" if text.contains("병력이 꺾여") else "effect"))
 		out.append({"id": u.id, "name": u.name, "tier": u.tier, "tag": u.tag,
+			"armor": guard.x, "ward": guard.y,
 			"rout_cause": cause, "remaining": float(exit.get("troop_ratio", float(final[i][0]) / maxf(1.0, float(u.max)))),
 			"morale": float(exit.get("morale", final[i][1])), "gauge": int(final[i][4]) if final[i].size() > 4 else 0,
 			"has_ult": DB.ult_of(str(u.id)) != null,
@@ -342,6 +363,9 @@ class Row extends Control:
 		elif mode == "sup":
 			_bar(Vector2(bx, 8), bw, r.gain / top_d, BattleReport.SUP_COL, Battle.num(r.gain))
 			_bar(Vector2(bx, 24), bw, r.mdmg / top_t, P.seal.lightened(0.35), str(roundi(r.mdmg)))
+		elif mode == "guard":
+			_bar(Vector2(bx, 8), bw, r.armor / top_d, BattleReport.ARMOR_COL, Battle.num(r.armor))
+			_bar(Vector2(bx, 24), bw, r.ward / top_t, BattleReport.WARD_COL, Battle.num(r.ward))
 		else:
 			_bar(Vector2(bx, 8), bw, r.dmg / top_d, P.gold, Battle.num(r.dmg))
 			if r.dot > 0.0:      # 11/9 지속 피해(건 장수에게 기록)는 준 피해 안에 들어 있다 —— 막대 안 몫으로 (두 번 더하지 않는다)

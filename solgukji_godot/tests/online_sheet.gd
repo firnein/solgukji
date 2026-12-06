@@ -148,6 +148,39 @@ func _gonline(args: Dictionary) -> void:
 	_check("콤보 선택(직접 입력 10.1.2.3)은 그대로 남는다", str(cf.get_value("net", "server", "?")) == "" and str(cf.get_value("net", "custom", "")) == "ws://10.1.2.3:7777" and str(cf.get_value("net", "url", "")) == url,
 		cf.encode_to_text().replace("\n", " "))
 	if gs.online != null:
+		gs.online.connect_sheet(false)
+		await get_tree().create_timer(0.5).timeout
+		var code := gs.online._code_edit
+		var join := gs.online._join_button
+		var current_room := str(gs.online.room.get("code", ""))
+		_check("빈 코드에서는 참가가 잠긴다", join != null and join.disabled, "")
+		if code != null and join != null:
+			code.text = "K7"
+			code.text_changed.emit(code.text)
+			code.text_submitted.emit(code.text)
+			_check("짧은 코드로 Enter를 눌러도 기존 방이 유지된다", join.disabled and str(gs.online.room.get("code", "")) == current_room, "")
+			code.text = "k7qx"
+			code.text_changed.emit(code.text)
+			_check("소문자 코드 4자리도 참가가 가능하다", not join.disabled, "")
+			await _shot("online_join_ready.png")
+			var missing := "K7QX" if current_room != "K7QX" else "QXK7"
+			code.text = missing.to_lower()
+			code.text_changed.emit(code.text)
+			code.text_submitted.emit(code.text)
+			await get_tree().create_timer(0.5).timeout
+			_check("없는 방에 참가해도 기존 방 유지", str(gs.online.room.get("code", "")) == current_room and not join.disabled, "")
+		var options := gs._sheet_body.find_child("CreateRoomOptions", true, false) as Control
+		_check("4인 고정 표기는 안내로만 표시한다", options != null and _has_text(options, "4인 · 빈자리는 봇") and _find_btn(options, "4명") == null, "")
+		if options != null:
+			gs._sheet_scroll.scroll_vertical = int(options.get_global_rect().position.y - gs._sheet_scroll.get_global_rect().position.y)
+			await _shot("online_create_rules.png")
+			var create := _find_btn(options, "방 만들기") as Button
+			_check("같은 시간 규칙에 방 만들기 버튼은 하나", create != null and options.find_children("*", "Button", true, false).filter(func(b): return b.text == "방 만들기").size() == 1, "")
+			if create != null:
+				create.pressed.emit()
+				await get_tree().create_timer(0.8).timeout
+				var new_code := str(gs.online.room.get("code", ""))
+				_check("방 만들기 버튼으로 새 4인 방 생성", new_code.length() == 4 and new_code != current_room and gs.online.room_max() == Room.SEATS, new_code)
 		gs.online.leave()
 	await get_tree().create_timer(0.3).timeout
 

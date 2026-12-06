@@ -5,6 +5,17 @@ const CasterFx = preload("res://scripts/field/painted_caster.gd")
 const MythUltimateMotion = preload("res://scripts/field/myth_ultimate_motion.gd")
 const HeroKit = preload("res://scripts/kit.gd")
 const KitFx = preload("res://scripts/field/painted_kit.gd")
+const GUARD_FX := {
+	"phys": [preload("res://assets/kit/fx/guard_clang.png"), 6, 0.4],
+	"int": [preload("res://assets/kit/fx/ward_ripple.png"), 6, 0.5],
+	"shred_phys": [preload("res://assets/kit/fx/guard_break.png"), 8, 0.8],
+	"shred_int": [preload("res://assets/kit/fx/ward_break.png"), 8, 0.8],
+}
+const GUARD_AURA := [
+	[preload("res://assets/kit/fx/armor_aura.png"), preload("res://assets/kit/fx/armor_aura_crack.png")],
+	[preload("res://assets/kit/fx/ward_aura.png"), preload("res://assets/kit/fx/ward_aura_crack.png")],
+]
+var _guard_effects := {}
 var caster = CasterFx.new(self)     # 11/25 책략계 기여 표시 (버프 · 디버프 · 천문 · 혼란 · 위세 · 기술 발동 · 책략 타격)
 var kit = KitFx.new(self)           # 11/27 장수 키트 Q · W · E · R · P 발동 표시 (칸 색 고리 · 번쩍임 · 맞은 표식)
 var caster_stats: Dictionary:      # 점검용 (tests/caster_vis_shot)
@@ -208,6 +219,7 @@ func reset() -> void:
 	hero_feet.clear()
 	hero_h.clear()
 	contacts.clear()
+	_guard_effects.clear()
 	volleys.clear()
 	ults.clear()
 	skill_fx_q.clear()
@@ -285,6 +297,8 @@ func play_event(event: Dictionary, ultimate, updates: Array = [], group: Diction
 	var now: float = v.field.clock
 	var source: Squad = v.field.squads.get(event.get("a", ""))
 	var target: Squad = v.field.squads.get(event.get("f", ""))
+	if target != null:
+		_record_guard_effect(target, event)
 	var direct := source != null and target != null and source.camp != target.camp
 	var damage: bool = direct and event.get("fx", "") in ["phys", "int"] and float(event.get("n", 0)) > 0.0
 	var power := _hit_power(source, target, event, ultimate) if damage else 0.0
@@ -327,6 +341,56 @@ func play_event(event: Dictionary, ultimate, updates: Array = [], group: Diction
 
 func sync_quiet(updates: Array) -> void:
 	_sync_troops(updates, null, null, 0.0, true)
+
+func _record_guard_effect(target: Squad, event: Dictionary) -> void:
+	var kind := str(event.get("guard_kind", ""))
+	if event.get("fx", "") == "debuff":
+		kind = str(event.get("st", ""))
+	if not GUARD_FX.has(kind):
+		return
+	var broken := kind.begins_with("shred_")
+	var old: Dictionary = _guard_effects.get(target.key, {})
+	if not broken and not old.is_empty() and visual_time - float(old.start) < float(GUARD_FX[old.kind][2]):
+		return
+	_guard_effects[target.key] = {"kind": kind, "start": visual_time}
+
+func _draw_guard_effects(ci: CanvasItem) -> void:
+	for key in _guard_effects.keys():
+		var effect: Dictionary = _guard_effects[key]
+		var spec: Array = GUARD_FX[effect.kind]
+		var progress := (visual_time - float(effect.start)) / float(spec[2])
+		var sq: Squad = v.field.squads.get(key)
+		if progress >= 1.0 or sq == null:
+			_guard_effects.erase(key)
+			continue
+		var h := float(hero_h[key]) if hero_h.has(key) else _figure_height(sq, _formation(sq))
+		var foot: Vector2 = hero_feet.get(key, _pm(sq.pos))
+		var side := h * (2.0 if str(effect.kind).begins_with("shred_") else 1.0)
+		var center := foot - Vector2(0.0, h * 0.5)
+		var cell := clampi(int(progress * int(spec[1])), 0, int(spec[1]) - 1)
+		ci.draw_texture_rect_region(spec[0], Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side),
+			Rect2(cell * 256, 0, 256, 256))
+
+func _draw_guard_auras(ci: CanvasItem) -> void:
+	if hero_feet.is_empty():
+		return
+	var cell := posmod(floori(visual_time * 5.0), 8)
+	var src := Rect2(cell * 256, 0, 256, 256)
+	for key in hero_feet:
+		var sq: Squad = v.field.squads.get(key)
+		if sq == null or not sq.alive or sq.tier not in [IMMORTAL_TIER, MYTH_TIER]:
+			continue
+		var sh: Array = sq.row.get("sh", [0.0, 0.0])
+		var h := float(hero_h[key])
+		var center := Vector2(hero_feet[key]) - Vector2(0.0, h * 0.5)
+		var side := Vector2.ONE * h * 1.3
+		var rect := Rect2(center - side * 0.5, side)
+		var alpha := sq.fade * (0.65 if float(sh[0]) > 0.0 and float(sh[1]) > 0.0 else 0.85)
+		for i in 2:
+			if float(sh[i]) <= 0.0:
+				continue
+			var cracked := sq.statuses.has("cut_def" if i == 0 else "cut_res")
+			ci.draw_texture_rect_region(GUARD_AURA[i][int(cracked)], rect, src, Color(1.0, 1.0, 1.0, alpha))
 
 func has_unsettled_casualties() -> bool:
 	return not _hero_falls.is_empty() or bodies.any(func(body): return visual_time < float(body.start) + float(body.duration))
@@ -659,6 +723,7 @@ func _draw_overlay(ci: CanvasItem) -> void:
 		return
 	_draw_contacts(ci)
 	_draw_bodies(true, ci)
+	_draw_guard_auras(ci)
 	_draw_fire_paths(ci)
 	for sq: Squad in v.field.order:
 		if sq.fade > 0.01:
@@ -672,6 +737,7 @@ func _draw_overlay(ci: CanvasItem) -> void:
 	caster.draw(ci)
 	_draw_ults(ci)
 	kit.draw(ci)      # 11/27 키트 칸 표시 —— 고유기 이펙트 위에 (R 고리 · 맞은 표식이 묻히지 않게)
+	_draw_guard_effects(ci)
 
 func _collect_figures(sq: Squad, form: FormationMotion) -> void:
 	var h := _figure_height(sq, form)

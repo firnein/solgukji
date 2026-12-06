@@ -40,6 +40,12 @@ func _input(e: InputEvent) -> void:
 			_target = null
 			_press = e.position
 			_cands = _find(e.position)
+			if not _cands.is_empty() and _cands[0] is ScrollContainer:
+				var sc: ScrollContainer = _cands[0]
+				for bar in [sc.get_v_scroll_bar(), sc.get_h_scroll_bar()]:
+					if bar.is_visible_in_tree() and bar.get_global_rect().has_point(e.position):
+						drop_press()
+						return
 			_vel = 0.0
 			_acc = 0.0
 			_last_t = Time.get_ticks_msec()
