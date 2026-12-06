@@ -1549,7 +1549,7 @@ func advance() -> void:
 		n["id"] = news_seq
 		n["when"] = when_text()
 		news.push_front(n)
-		toasts.append(["%s가 %s을(를) 등용했습니다" % [n.who, DB.C[n.unit].name], "news"])
+		toasts.append(["%s %s 등용했습니다" % [Battle.ga(str(n.who)), Battle.eul(DB.C[n.unit].name)], "news"])
 	news = news.slice(0, 12)
 
 

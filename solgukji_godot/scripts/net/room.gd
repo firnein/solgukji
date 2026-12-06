@@ -257,7 +257,7 @@ func on_leave(peer: int) -> void:
 		seats[i].token = ""
 		var it := {"who": seats[i].name, "text": "방을 떠났다 — 자리는 봇이 이어받는다"}
 		_news_add(it)
-		_announce("%s이(가) 방을 떠났다 — 자리는 봇이 이어받는다" % seats[i].name, it)
+		_announce("%s 방을 떠났다 — 자리는 봇이 이어받는다" % Battle.ga(seats[i].name), it)
 		_check_alone()
 
 
@@ -278,7 +278,7 @@ func drop_token(token: String) -> void:
 		s.token = ""
 		var it := {"who": s.name, "text": "방을 떠났다 — 자리는 봇이 이어받는다"}
 		_news_add(it)
-		_announce("%s이(가) 방을 떠났다 — 자리는 봇이 이어받는다" % s.name, it)
+		_announce("%s 방을 떠났다 — 자리는 봇이 이어받는다" % Battle.ga(s.name), it)
 		_check_alone()
 		return
 
@@ -298,9 +298,9 @@ func reattach(peer: int, token: String, rec := true) -> bool:
 					rlog.event(_idx(s), s.run, "reconnect")
 				if stage in WATCH_STAGES and s.watched:
 					s.ready = true       # 끊기기 전에 다 봤다 —— 다시 보지 않아도 된다
-				var it := {"who": s.name, "text": "%s이(가) 돌아왔다" % s.name}
+				var it := {"who": s.name, "text": "%s 돌아왔다" % Battle.ga(s.name)}
 				_news_add(it, s)
-				_announce("%s이(가) 돌아왔다" % s.name, it, s)
+				_announce("%s 돌아왔다" % Battle.ga(s.name), it, s)
 				_mirror()
 				push(s)
 				_send_battles(s)
@@ -587,7 +587,7 @@ func on_cmd(peer: int, m: String, a: Array, q := -1) -> void:
 	if ok and m in ["forge", "pick"] and not a.is_empty() and is_urgent_unit(str(a[0])):
 		var it := {"who": seats[i].name, "unit": str(a[0])}
 		_news_add(it, seats[i])
-		_announce("%s가 %s을(를) 등용했습니다" % [seats[i].name, DB.C[str(a[0])].name], it, seats[i], true)
+		_announce("%s %s 등용했습니다" % [Battle.ga(seats[i].name), Battle.eul(DB.C[str(a[0])].name)], it, seats[i], true)
 		_foe_preview(i, str(a[0]))      # 11/12 오늘 밤 상대에게만 예고
 	# 11/13 사용자: 고대 아이템을 뽑으면 다른 사람에게 속보 —— 소식 한 줄 + 띠(band "item"). 본인은 제 화면 연출이 있어 보내지 않는다
 	if m == "gacha" and ok is Array:
@@ -1235,10 +1235,10 @@ func _flush_shadow_news() -> void:
 		var res_t := "무승부" if e.draw else ("승리" if e.win else "패배")
 		var it_c := {"who": c.name, "text": "%s의 그림자에게 %s" % [x.name, res_t]}
 		_news_add(it_c, null, [c])
-		_announce("%s이(가) %s" % [c.name, it_c.text], it_c, null, false, [c])
+		_announce("%s %s" % [Battle.ga(c.name), it_c.text], it_c, null, false, [c])
 		var it_x := {"who": c.name, "text": "당신의 그림자와 싸워 %s" % res_t}
 		_news_add(it_x, null, [x])
-		_announce("%s이(가) %s" % [c.name, it_x.text], it_x, null, false, [x])
+		_announce("%s %s" % [Battle.ga(c.name), it_x.text], it_x, null, false, [x])
 	_shadow_news = []
 	_news_stage = save
 
